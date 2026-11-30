@@ -3,7 +3,7 @@ from flask import Blueprint, render_template
 from config import GROUP_TEAMS, VARIABLES
 
 
-def create_blueprint(df) -> Blueprint:
+def create_blueprint(df):
     bp = Blueprint("projeto2", __name__, url_prefix="/projeto2")
 
     @bp.route("/")
