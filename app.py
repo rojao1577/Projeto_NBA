@@ -16,6 +16,7 @@ from analysis.shape import (IQR_EXTREME, MODERATE, NORMAL_RANGE_IQR, NORMAL_STD_
                             cv_table, direction, intensity, iqr, iqr_table, poisson_cv, robust_cv_table, robustness,
                             rule_comparison, skew_table)
 from config import GROUP_TEAMS, VARIABLES
+from projeto2 import create_blueprint
 
 def team_options(df) -> list[str]:
     others = sorted(set(df["time"]) - set(GROUP_TEAMS))
@@ -319,6 +320,8 @@ def create_app() -> Flask:
             outliers=pd.DataFrame({team: team_table(df, team, VARIABLES)["outliers"] for team in GROUP_TEAMS}),
             number=number,
         )
+
+    app.register_blueprint(create_blueprint(df))
 
     return app
 
