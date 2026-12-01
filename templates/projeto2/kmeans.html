@@ -1,0 +1,236 @@
+{% extends "base.html" %}
+
+{% block title %}K-Means{% endblock %}
+
+{% block content %}
+<h1>Parte 1 · K-Means</h1>
+<p class="lead">
+  Agrupamento das partidas pelas 7 variáveis padronizadas (z-score). Escolha o recorte, o número de
+  clusters K e a variável do boxplot e do histograma.
+</p>
+
+<section class="card">
+  <form class="filters" method="get" action="/projeto2/kmeans">
+    <label>Recorte
+      <select name="escopo">
+        {% for key, name in scopes.items() %}
+        <option value="{{ key }}" {% if key == scope %}selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Número de clusters (K)
+      <select name="k">
+        {% for value in k_values %}
+        <option value="{{ value }}" {% if value == k %}selected{% endif %}>K = {{ value }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Variável (boxplot e histograma)
+      <select name="variavel">
+        {% for col, name in variable_names.items() %}
+        <option value="{{ col }}" {% if col == variable %}selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit">Ver</button>
+  </form>
+</section>
+
+<section class="card">
+  <span class="card-label">(a) Resultados</span>
+  <h2>Hiperparâmetros e resultado</h2>
+  <div class="stats">
+    <div class="stat">
+      <span class="stat-value">{{ number(result.silhouette) }}</span>
+      <span class="stat-label">Silhouette Score</span>
+    </div>
+    <div class="stat">
+      <span class="stat-value">{{ number(result.inertia) }}</span>
+      <span class="stat-label">Inércia (WCSS)</span>
+    </div>
+    <div class="stat">
+      <span class="stat-value">{{ result.n_iter }}</span>
+      <span class="stat-label">iterações até convergir</span>
+    </div>
+    <div class="stat">
+      <span class="stat-value">{{ result.labels | length }}</span>
+      <span class="stat-label">partidas agrupadas</span>
+    </div>
+  </div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Hiperparâmetro</th><th>Valor</th><th>Justificativa</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><code>n_clusters</code></td><td>{{ result.params.n_clusters }}</td>
+          <td>Escolhido pelo usuário entre 2, 3 e 4, como pede o enunciado. O K recomendado sai da comparação de silhouette abaixo.</td>
+        </tr>
+        <tr>
+          <td><code>init</code></td><td>{{ result.params.init }}</td>
+          <td>Escolhe os centroides iniciais espalhados (cada novo centroide tende a ficar longe dos anteriores), o que evita começar com dois centroides colados e converge mais rápido que a escolha aleatória.</td>
+        </tr>
+        <tr>
+          <td><code>n_init</code></td><td>{{ result.params.n_init }}</td>
+          <td>O algoritmo roda {{ result.params.n_init }} vezes com inícios diferentes e fica com a de menor inércia. Isso reduz o risco de parar num mínimo local ruim.</td>
+        </tr>
+        <tr>
+          <td><code>random_state</code></td><td>{{ result.params.random_state }}</td>
+          <td>Semente fixa: recarregar a página dá sempre os mesmos clusters (reprodutibilidade).</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">
+    Antes do K-Means, cada variável é padronizada (z = (x − média) ÷ desvio padrão) com o <code>StandardScaler</code>.
+    Sem isso, os pontos (~115 por jogo) dominariam os tocos (~5) na distância euclidiana. O <code>StandardScaler</code>
+    usa o desvio populacional (n), e não o amostral (n − 1) do Projeto 1; como o fator é o mesmo em todas as
+    variáveis, os clusters não mudam.
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">(a) Resultados</span>
+  <h2>Clusters identificados — {{ scopes[scope] }}, K = {{ k }}</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Critério do enunciado</th><th>Cluster</th></tr></thead>
+      <tbody>
+        {% for title, cluster in marks.items() %}
+        <tr>
+          <td>{{ title }}</td>
+          <td><span class="team-dot" style="background: {{ colors[cluster] }}"></span>Cluster {{ cluster + 1 }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">
+    Cada critério vai para o cluster com a maior média da variável. "Equilibrado" é o cluster cujo centroide fica
+    mais perto da média geral (z = 0 em todas as variáveis). Com K ≤ 4 e 6 critérios, um cluster pode acumular
+    mais de um título.
+  </p>
+
+  <h3>Médias de cada cluster</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Cluster</th><th class="num">Jogos</th>
+          {% for col, name in variable_names.items() %}<th class="num">{{ name }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for cluster, row in profile.iterrows() %}
+        <tr>
+          <td><span class="team-dot" style="background: {{ colors[cluster] }}"></span>Cluster {{ cluster + 1 }}
+            <span class="cell-note">{{ names[cluster] }}</span></td>
+          <td class="num">{{ row.jogos | int }}</td>
+          {% for col in variable_names %}<td class="num">{{ number(row[col]) }}</td>{% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">Médias por jogo, em unidades originais (não padronizadas).</p>
+
+  <h3>Partidas de cada cluster</h3>
+  {% for cluster, rows in games.items() %}
+  <details>
+    <summary>Cluster {{ cluster + 1 }} · {{ names[cluster] }} ({{ rows | length }} jogos)</summary>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Data</th><th>Confronto</th>
+            {% for col, name in variable_names.items() %}<th class="num">{{ name }}</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for game in rows %}
+          <tr>
+            <td>{{ game.data_jogo.strftime("%d/%m/%Y") }}</td>
+            <td>{{ game.confronto }}</td>
+            {% for col in variable_names %}<td class="num">{{ game[col] | int }}</td>{% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  {% endfor %}
+</section>
+
+<section class="card">
+  <span class="card-label">(a) Resultados</span>
+  <h2>Gráficos</h2>
+  <h3>1. Dispersão</h3>
+  <div class="chart">{{ charts.pca | safe }}</div>
+  <p class="table-note">
+    As 7 variáveis foram resumidas em 2 eixos pela análise de componentes principais (PCA), só para desenhar.
+    O K-Means usou as 7 variáveis.
+  </p>
+  <div class="chart">{{ charts.scatter | safe }}</div>
+  <h3>2. Boxplot por cluster</h3>
+  <div class="chart">{{ charts.box | safe }}</div>
+  <h3>3. Radar com o perfil dos clusters</h3>
+  <div class="chart">{{ charts.radar | safe }}</div>
+  <h3>4. Histograma</h3>
+  <div class="chart">{{ charts.hist | safe }}</div>
+  <h3>5. Evolução ao longo da temporada</h3>
+  <div class="chart">{{ charts.season | safe }}</div>
+  <h3>6. Quantidade de jogos por cluster</h3>
+  <div class="chart">{{ charts.counts | safe }}</div>
+  <h3>7. Comparação entre K = 2, 3 e 4</h3>
+  <div class="chart">{{ charts.k | safe }}</div>
+</section>
+
+<section class="card">
+  <span class="card-label">(a) Resultados</span>
+  <h2>Silhouette Score por K — {{ scopes[scope] }}</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>K</th><th class="num">Silhouette</th><th class="num">Inércia (WCSS)</th><th class="num">Iterações</th></tr></thead>
+      <tbody>
+        {% for value, r in all_results.items() %}
+        <tr>
+          <td>K = {{ value }}{% if value == best %} <strong>(maior silhouette)</strong>{% endif %}</td>
+          <td class="num">{{ number(r.silhouette) }}</td>
+          <td class="num">{{ number(r.inertia) }}</td>
+          <td class="num">{{ r.n_iter }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">
+    Silhouette de cada partida: s = (b − a) ÷ máx(a, b), em que a é a distância média até as partidas do próprio
+    cluster e b é a distância média até o cluster vizinho mais próximo. O valor da tabela é a média de todas as
+    partidas, de −1 a 1. A inércia sempre cai quando K aumenta, por isso não serve sozinha para escolher K.
+  </p>
+</section>
+
+<section class="card interpretation">
+  <span class="card-label">(b) Interpretação</span>
+  <h2>Conclusão</h2>
+  <p>
+    No recorte {{ scopes[scope] }}, o maior silhouette é o de <strong>K = {{ best }}</strong>
+    ({{ number(all_results[best].silhouette) }}).
+    {% if all_results[best].silhouette > 0.5 %}
+    É uma estrutura razoável: as partidas formam grupos bem separados.
+    {% elif all_results[best].silhouette > 0.25 %}
+    É uma estrutura fraca: há grupos, mas com bastante sobreposição.
+    {% else %}
+    Fica abaixo de 0,25, faixa em que não há estrutura forte de grupos: as partidas formam uma nuvem contínua e os
+    clusters são cortes nessa nuvem, não grupos naturalmente separados.
+    {% endif %}
+    Pelo silhouette, a escolha é K = {{ best }}. Valores maiores de K ainda podem ser úteis para descrever perfis
+    de jogo (ofensivo, de rebote, de faltas), desde que se lembre que a separação entre eles é pequena.
+  </p>
+  <p class="table-note">
+    Faixas de referência de Kaufman e Rousseeuw: acima de 0,70 forte; 0,51 a 0,70 razoável; 0,26 a 0,50 fraca;
+    até 0,25 sem estrutura substancial.
+  </p>
+</section>
+
+<p><a class="on-page" href="/projeto2/">← Voltar ao Projeto 2</a></p>
+{% endblock %}
