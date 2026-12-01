@@ -6,7 +6,8 @@
 <h1>Parte 1 · K-Means</h1>
 <p class="lead">
   Agrupamento das partidas pelas 7 variáveis padronizadas (z-score). Escolha o recorte, o número de
-  clusters K e a variável do boxplot e do histograma.
+  clusters K e a variável do boxplot e do histograma. A <a class="on-page" href="/projeto2/teoria/kmeans">teoria do K-Means</a>
+  explica centroide, distância, convergência e inicialização.
 </p>
 
 <section class="card">
@@ -67,7 +68,7 @@
         </tr>
         <tr>
           <td><code>init</code></td><td>{{ result.params.init }}</td>
-          <td>Escolhe os centroides iniciais espalhados (cada novo centroide tende a ficar longe dos anteriores), o que evita começar com dois centroides colados e converge mais rápido que a escolha aleatória.</td>
+          <td>Escolhe os centroides iniciais espalhados (cada novo centroide tende a ficar longe dos anteriores), o que evita começar com dois centroides colados. É o padrão do <code>scikit-learn</code>; nestes dados ele não supera sozinho o início aleatório (ver a teoria), por isso o <code>n_init</code> é o que mais pesa.</td>
         </tr>
         <tr>
           <td><code>n_init</code></td><td>{{ result.params.n_init }}</td>

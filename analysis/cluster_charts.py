@@ -224,3 +224,42 @@ def k_comparison(results):
     fig.update_layout(title=f"Comparação entre K = {', '.join(map(str, ks))} (destaque: maior silhouette, K = {best})",
                       height=460, **LAYOUT)
     return fig
+
+
+def convergence_lines(histories):
+    fig = go.Figure()
+    for i, (seed, history) in enumerate(histories.items()):
+        fig.add_trace(go.Scatter(
+            x=list(range(1, len(history) + 1)), y=history, mode="lines+markers", name=f"Semente {seed}",
+            line=dict(color=CLUSTER_COLORS[i % len(CLUSTER_COLORS)], width=2), marker=dict(size=7),
+            hovertemplate=f"Semente {seed}<br>Iteração %{{x}}<br>Inércia: %{{y:.2f}}<extra></extra>",
+        ))
+    fig.update_layout(
+        title="Convergência do K-Means: inércia a cada iteração (início aleatório, 3 sementes)",
+        xaxis=dict(title="Iteração (atribuição + recálculo)", dtick=1),
+        yaxis_title="Inércia / WCSS (soma das distâncias² em z)",
+        height=480, legend=_legend(-0.25), **LAYOUT,
+    )
+    return fig
+
+
+def init_strip(table, reference):
+    names = {"random": "Aleatório (random)", "k-means++": "k-means++"}
+    fig = go.Figure()
+    for i, (init, name) in enumerate(names.items()):
+        rows = table[table["init"] == init]
+        fig.add_trace(go.Box(
+            x=rows["inercia"], name=name, boxpoints="all", jitter=0.4, pointpos=0,
+            marker=dict(color=CLUSTER_COLORS[i], size=9, opacity=0.8), line=dict(color=CLUSTER_COLORS[i]),
+            fillcolor="rgba(0,0,0,0)", customdata=rows[["semente", "iteracoes"]],
+            hovertemplate="Semente %{customdata[0]}<br>Inércia: %{x:.2f}<br>%{customdata[1]} iterações<extra></extra>",
+        ))
+    fig.add_vline(x=reference, line=dict(color=INK, dash="dash", width=2),
+                  annotation_text=f"n_init = 10: {number(reference)}", annotation_position="top")
+    fig.update_layout(
+        title=f"Inércia final com 1 inicialização, {len(table) // 2} sementes por método",
+        xaxis_title="Inércia / WCSS (menor = melhor)",
+        yaxis_title="Inicialização",
+        height=420, showlegend=False, **LAYOUT,
+    )
+    return fig

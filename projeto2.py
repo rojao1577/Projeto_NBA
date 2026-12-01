@@ -2,7 +2,8 @@ from flask import Blueprint, render_template, request
 
 from analysis import cluster_charts as cc
 from analysis.charts import VARIABLE_NAMES
-from analysis.clustering import K_VALUES, highlights, name_clusters, profile, run_kmeans
+from analysis.clustering import (INIT, K_VALUES, N_INIT, distances_to_centroids, highlights, init_variation,
+                                 lloyd_history, name_clusters, profile, run_kmeans)
 from analysis.features import game_matrix, scale
 from analysis.formatting import number
 from config import GROUP_TEAMS, VARIABLES
@@ -17,6 +18,9 @@ SCOPE_NAMES = {
     "nyk": GROUP_TEAMS[1],
     "ambos": " + ".join(GROUP_TEAMS),
 }
+THEORY_SCOPE = "ambos"
+THEORY_K = 4
+CONVERGENCE_SEEDS = [0, 1, 2]
 
 
 def to_html(figures):
@@ -79,6 +83,32 @@ def create_blueprint(df):
             result=result, names=names, marks=highlights(Xs, labels),
             profile=profile(matrices[scope], labels), games=games_by_cluster,
             all_results=results[scope], best=best, charts=charts, number=number,
+        )
+
+    @bp.route("/teoria/kmeans")
+    def teoria_kmeans():
+        Xs = scaled[THEORY_SCOPE]
+        result = results[THEORY_SCOPE][THEORY_K]
+        labels = result["labels"]
+        names = name_clusters(Xs, labels)
+        game = Xs.index[0]
+        distances = distances_to_centroids(Xs, result["centroids"], game)
+        variation = init_variation(Xs, THEORY_K)
+        histories = {seed: lloyd_history(Xs, THEORY_K, seed) for seed in CONVERGENCE_SEEDS}
+
+        charts = to_html({
+            "convergence": cc.convergence_lines(histories),
+            "init": cc.init_strip(variation, result["inertia"]),
+        })
+
+        return render_template(
+            "projeto2/teoria_kmeans.html",
+            scope_name=SCOPE_NAMES[THEORY_SCOPE], k=THEORY_K, rows=len(Xs), n_init=N_INIT, init=INIT,
+            variable_names=VARIABLE_NAMES, colors=cc.CLUSTER_COLORS, names=names,
+            game=df.loc[game], z=Xs.loc[game], centroids=result["centroids"], distances=distances,
+            assigned=int(labels.loc[game]), histories=histories,
+            variation=variation.groupby("init")["inercia"].agg(["min", "max", "mean"]),
+            best_inertia=result["inertia"], charts=charts, number=number,
         )
 
     return bp

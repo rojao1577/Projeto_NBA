@@ -1,0 +1,203 @@
+{% extends "base.html" %}
+
+{% block title %}Teoria do K-Means{% endblock %}
+
+{% block head %}
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+{% endblock %}
+
+{% block content %}
+<h1>Teoria · K-Means</h1>
+<p class="lead">
+  Como o K-Means funciona, passo a passo, com exemplos tirados das {{ rows }} partidas do recorte
+  {{ scope_name }} e K = {{ k }}. Os resultados completos estão na <a class="on-page" href="/projeto2/kmeans">página do K-Means</a>.
+</p>
+
+<section class="card">
+  <span class="card-label">Ideia geral</span>
+  <h2>O que o K-Means procura</h2>
+  <p>
+    Cada partida é um ponto num espaço de 7 dimensões, uma para cada variável padronizada. O K-Means divide esses
+    pontos em K grupos \(C_1, \dots, C_K\) de forma que cada ponto fique o mais perto possível do centro do seu
+    grupo. Em fórmula, ele procura a divisão que minimiza a <strong>função de custo</strong>, chamada inércia ou
+    WCSS (<em>within-cluster sum of squares</em>, soma dos quadrados dentro dos clusters):
+  </p>
+  \[ J = \sum_{k=1}^{K} \sum_{x_i \in C_k} \lVert x_i - \mu_k \rVert^2 \]
+  <p>
+    \(x_i\) é uma partida, \(\mu_k\) é o centroide do cluster \(k\) e \(\lVert x_i - \mu_k \rVert\) é a distância
+    entre os dois. Quanto menor \(J\), mais compactos são os grupos. Neste recorte, com K = {{ k }}, o melhor
+    resultado encontrado tem \(J\) = {{ number(best_inertia) }}.
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">Conceito 1</span>
+  <h2>Centroide</h2>
+  <p>O centroide de um cluster é a média, variável por variável, das partidas que estão nele:</p>
+  \[ \mu_k = \frac{1}{|C_k|} \sum_{x_i \in C_k} x_i \]
+  <p>
+    \(|C_k|\) é a quantidade de partidas do cluster. O centroide é um "jogo médio" do grupo e quase nunca coincide
+    com uma partida real. Os centroides do recorte, em z (0 = média do recorte):
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Centroide</th>
+          {% for col, name in variable_names.items() %}<th class="num">{{ name }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for cluster, row in centroids.iterrows() %}
+        <tr>
+          <td><span class="team-dot" style="background: {{ colors[cluster] }}"></span>\(\mu_{{ cluster + 1 }}\)
+            <span class="cell-note">{{ names[cluster] }}</span></td>
+          {% for col in variable_names %}<td class="num">{{ number(row[col]) }}</td>{% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <span class="card-label">Conceito 2</span>
+  <h2>Distância euclidiana</h2>
+  <p>A distância entre uma partida \(x\) e um centroide \(\mu\) é a distância "em linha reta" nas 7 dimensões:</p>
+  \[ d(x, \mu) = \sqrt{\sum_{j=1}^{7} (x_j - \mu_j)^2} \]
+  <p>
+    Como cada diferença entra ao quadrado, uma variável com números grandes dominaria a soma. É por isso que as
+    variáveis são padronizadas antes: sem isso, uma diferença de 10 pontos pesaria muito mais que uma diferença de
+    3 tocos, mesmo sendo bem mais comum.
+  </p>
+  <p>
+    <strong>Exemplo:</strong> a partida {{ game.confronto }} de {{ game.data_jogo.strftime("%d/%m/%Y") }}, em z:
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>{% for col, name in variable_names.items() %}<th class="num">{{ name }}</th>{% endfor %}</tr>
+      </thead>
+      <tbody>
+        <tr>{% for col in variable_names %}<td class="num">{{ number(z[col]) }}</td>{% endfor %}</tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <span class="card-label">Conceito 3</span>
+  <h2>Atribuição das observações</h2>
+  <p>Cada partida vai para o cluster do centroide mais próximo:</p>
+  \[ c_i = \arg\min_{k} \lVert x_i - \mu_k \rVert^2 \]
+  <p>Para a partida do exemplo, as distâncias até os {{ k }} centroides são:</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Centroide</th><th class="num">Distância</th><th>Resultado</th></tr></thead>
+      <tbody>
+        {% for cluster, d in distances.items() %}
+        <tr>
+          <td><span class="team-dot" style="background: {{ colors[cluster] }}"></span>Cluster {{ cluster + 1 }}</td>
+          <td class="num">{{ number(d) }}</td>
+          <td>{% if cluster == assigned %}<strong>mais próximo: a partida vai para este cluster</strong>{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <span class="card-label">Conceito 4</span>
+  <h2>Recálculo dos centroides e o algoritmo completo</h2>
+  <p>O K-Means (algoritmo de Lloyd) alterna dois passos até nada mudar:</p>
+  <ol>
+    <li><strong>Inicialização:</strong> escolhe K pontos iniciais como centroides.</li>
+    <li><strong>Atribuição:</strong> cada partida vai para o centroide mais próximo (fórmula acima).</li>
+    <li><strong>Recálculo:</strong> cada centroide vira a média das partidas que receberam o seu rótulo
+      (fórmula do centroide).</li>
+    <li><strong>Repetição:</strong> volta ao passo 2 até as atribuições pararem de mudar.</li>
+  </ol>
+  <p>
+    Os dois passos só podem diminuir \(J\) (ou mantê-lo igual): a atribuição troca cada partida para um centroide
+    mais perto, e a média é justamente o ponto que minimiza a soma das distâncias ao quadrado dentro do grupo.
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">Conceito 5</span>
+  <h2>Convergência</h2>
+  <p>
+    Como \(J\) nunca aumenta e há um número finito de formas de dividir as {{ rows }} partidas em {{ k }} grupos,
+    o algoritmo sempre para. O <code>scikit-learn</code> para quando os centroides quase não se movem mais entre
+    duas iterações (tolerância <code>tol</code>) ou quando chega a 300 iterações (<code>max_iter</code>).
+  </p>
+  <div class="chart">{{ charts.convergence | safe }}</div>
+  <p class="table-note">
+    Implementação manual do algoritmo de Lloyd, com centroides iniciais sorteados entre as partidas. A maior queda
+    da inércia acontece nas primeiras iterações; depois o ajuste é fino.
+  </p>
+  <p>
+    Convergir não garante o melhor resultado possível: o algoritmo para no primeiro ponto em que nenhum dos dois
+    passos melhora \(J\), que pode ser um <strong>mínimo local</strong>. No gráfico, as {{ histories | length }}
+    sementes terminam em inércias diferentes
+    ({% for seed, h in histories.items() %}{{ number(h[-1]) }}{% if not loop.last %}, {% endif %}{% endfor %}).
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">Conceito 6</span>
+  <h2>Variação conforme a inicialização</h2>
+  <p>
+    Como o resultado depende dos centroides iniciais, a escolha deles importa. O <strong>k-means++</strong>
+    sorteia o primeiro centroide ao acaso e cada um dos seguintes com probabilidade proporcional ao quadrado da
+    distância \(D(x)\) até o centroide mais próximo já escolhido:
+  </p>
+  \[ P(x) = \frac{D(x)^2}{\sum_{x'} D(x')^2} \]
+  <p>
+    Assim, pontos longe dos centroides já escolhidos têm mais chance, e os centroides iniciais ficam espalhados.
+    Para reduzir ainda mais o efeito do acaso, o parâmetro <code>n_init</code> roda o algoritmo várias vezes e
+    fica com a execução de menor inércia.
+  </p>
+  <div class="chart">{{ charts.init | safe }}</div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Inicialização (1 início)</th><th class="num">Menor inércia</th><th class="num">Maior inércia</th><th class="num">Média</th></tr></thead>
+      <tbody>
+        {% for init_name, row in variation.iterrows() %}
+        <tr>
+          <td><code>{{ init_name }}</code></td>
+          <td class="num">{{ number(row["min"]) }}</td>
+          <td class="num">{{ number(row["max"]) }}</td>
+          <td class="num">{{ number(row["mean"]) }}</td>
+        </tr>
+        {% endfor %}
+        <tr>
+          <td><code>{{ init }}</code> com <code>n_init = {{ n_init }}</code> (usado no projeto)</td>
+          <td class="num" colspan="3">{{ number(best_inertia) }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card interpretation">
+  <span class="card-label">(b) Interpretação</span>
+  <h2>O que isso significa para estes dados</h2>
+  <p>
+    Com uma única inicialização, a inércia final muda de semente para semente, e as duas formas de começar
+    ficam numa faixa parecida. Nestes dados, o k-means++ sozinho não supera o início aleatório: as partidas
+    formam uma nuvem contínua (silhouette baixo), sem grupos bem separados para o k-means++ "acertar" logo no
+    começo. Por isso o <code>n_init = {{ n_init }}</code> é o que mais pesa: ao rodar {{ n_init }} vezes e ficar
+    com a melhor, o projeto chega a uma inércia de {{ number(best_inertia) }}, menor que a de todas as
+    execuções com um só início. Fixar o <code>random_state</code> garante que esse resultado seja sempre o mesmo.
+  </p>
+  <p>
+    <strong>Limitações do K-Means:</strong> ele assume grupos mais ou menos esféricos e de tamanhos parecidos,
+    exige K definido antes, é sensível à escala das variáveis (daí a padronização) e a partidas atípicas, que
+    puxam a média do centroide. Os outros 4 algoritmos da Parte 2 tratam parte dessas limitações.
+  </p>
+</section>
+
+<p><a class="on-page" href="/projeto2/kmeans">← Voltar ao K-Means</a></p>
+{% endblock %}
