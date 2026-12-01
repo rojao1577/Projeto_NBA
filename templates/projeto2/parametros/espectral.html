@@ -1,0 +1,28 @@
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Hiperparâmetro</th><th>Valor</th><th>Justificativa</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>n_clusters</code></td><td>{{ result.params.n_clusters }}</td>
+        <td>Em quantas partes o grafo de partidas é cortado. Escolhido entre 2, 3 e 4, como nos outros algoritmos.</td>
+      </tr>
+      <tr>
+        <td><code>affinity</code></td><td>{{ result.params.affinity }}</td>
+        <td>Como se mede a semelhança entre duas partidas. Com <code>nearest_neighbors</code>, cada partida é ligada às suas {{ result.params.n_neighbors }} mais parecidas, formando uma rede. A alternativa <code>rbf</code> depende de um parâmetro de escala (<code>gamma</code>) sem valor natural para estes dados.</td>
+      </tr>
+      <tr>
+        <td><code>n_neighbors</code></td><td>{{ result.params.n_neighbors }}</td>
+        <td>Poucos vizinhos deixam a rede desconectada; muitos ligam tudo com tudo. 10 é o padrão do <code>scikit-learn</code> e fica perto de √n para 74 a 149 partidas.</td>
+      </tr>
+      <tr>
+        <td><code>random_state</code></td><td>{{ result.params.random_state }}</td>
+        <td>A última etapa usa K-Means sobre os autovetores; a semente fixa torna o resultado reprodutível.</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+<p class="table-note">
+  O Spectral monta a rede de partidas parecidas e procura os cortes que separam a rede cortando o menor número de
+  ligações fortes. Por isso consegue achar grupos de formato irregular, que o K-Means (que pressupõe grupos
+  redondos) não acha.
+</p>

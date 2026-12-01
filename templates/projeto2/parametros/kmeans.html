@@ -1,0 +1,24 @@
+<p>Inércia (WCSS): <strong>{{ number(result.inertia) }}</strong> · convergiu em {{ result.n_iter }} iterações.</p>
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Hiperparâmetro</th><th>Valor</th><th>Justificativa</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>n_clusters</code></td><td>{{ result.params.n_clusters }}</td>
+        <td>Escolhido pelo usuário entre 2, 3 e 4, como pede o enunciado. O K recomendado sai da comparação de silhouette abaixo.</td>
+      </tr>
+      <tr>
+        <td><code>init</code></td><td>{{ result.params.init }}</td>
+        <td>Escolhe os centroides iniciais espalhados (cada novo centroide tende a ficar longe dos anteriores), o que evita começar com dois centroides colados. É o padrão do <code>scikit-learn</code>; nestes dados ele não supera sozinho o início aleatório (ver a teoria), por isso o <code>n_init</code> é o que mais pesa.</td>
+      </tr>
+      <tr>
+        <td><code>n_init</code></td><td>{{ result.params.n_init }}</td>
+        <td>O algoritmo roda {{ result.params.n_init }} vezes com inícios diferentes e fica com a de menor inércia. Isso reduz o risco de parar num mínimo local ruim.</td>
+      </tr>
+      <tr>
+        <td><code>random_state</code></td><td>{{ result.params.random_state }}</td>
+        <td>Semente fixa: recarregar a página dá sempre os mesmos clusters (reprodutibilidade).</td>
+      </tr>
+    </tbody>
+  </table>
+</div>

@@ -1,0 +1,36 @@
+<p>BIC: <strong>{{ number(result.bic) }}</strong> · AIC: <strong>{{ number(result.aic) }}</strong>.</p>
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Hiperparâmetro</th><th>Valor</th><th>Justificativa</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>n_components</code></td><td>{{ result.params.n_components }}</td>
+        <td>Número de gaussianas ("nuvens em forma de sino") da mistura; cada uma vira um cluster. Escolhido entre 2, 3 e 4, como o K dos outros algoritmos.</td>
+      </tr>
+      <tr>
+        <td><code>covariance_type</code></td><td>{{ result.params.covariance_type }}</td>
+        <td>Formato que cada nuvem pode ter: <code>spherical</code> (redonda), <code>diag</code> (esticada nos eixos), <code>tied</code> (mesmo formato em todas) ou <code>full</code> (qualquer formato). O escolhido teve o menor BIC nos três recortes (gráfico abaixo). Formatos mais livres têm muito mais parâmetros, e com 74 a 149 partidas eles ajustam ruído.</td>
+      </tr>
+      <tr>
+        <td><code>n_init</code></td><td>{{ result.params.n_init }}</td>
+        <td>O ajuste (algoritmo EM) parte de um chute inicial e pode parar num ótimo local, como o K-Means. Rodar {{ result.params.n_init }} vezes e ficar com o melhor reduz esse risco.</td>
+      </tr>
+      <tr>
+        <td><code>random_state</code></td><td>{{ result.params.random_state }}</td>
+        <td>Semente fixa para o resultado ser reprodutível.</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+<p class="table-note">
+  Diferente do K-Means, o GMM dá a cada partida uma <strong>probabilidade</strong> de pertencer a cada cluster; a
+  página mostra o cluster mais provável. Nesta configuração, a probabilidade média do cluster atribuído é
+  {{ number(result.probabilities.mean() * 100) }}%.
+</p>
+
+<h3>BIC e AIC</h3>
+<div class="chart">{{ charts.gmm_criteria | safe }}</div>
+<p class="table-note">
+  BIC e AIC medem o ajuste do modelo e descontam pontos pela quantidade de parâmetros; quanto menor, melhor. O BIC
+  pune mais o excesso de parâmetros, por isso foi o critério usado para escolher o <code>covariance_type</code>.
+</p>

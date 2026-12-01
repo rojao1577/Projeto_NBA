@@ -373,3 +373,16 @@ a.on-page { color: var(--on-page); }
   .filters select { min-width: 0; width: 100%; }
   .filters label { flex: 1 1 100%; }
 }
+
+/* ---------- abas dos algoritmos (Projeto 2) ---------- */
+.algo-tabs { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 16px; }
+.algo-tabs a {
+  padding: 6px 14px;
+  border-radius: 999px;
+  border: 1px solid var(--border);
+  color: var(--on-page);
+  text-decoration: none;
+  font-size: 0.9rem;
+}
+.algo-tabs a:hover { border-color: var(--accent); }
+.algo-tabs a[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }

@@ -1,9 +1,10 @@
-from flask import Blueprint, render_template, request
+from flask import Blueprint, abort, redirect, render_template, request, url_for
 
 from analysis import cluster_charts as cc
 from analysis.charts import VARIABLE_NAMES
-from analysis.clustering import (INIT, K_VALUES, N_INIT, distances_to_centroids, highlights, init_variation,
-                                 lloyd_history, name_clusters, profile, run_kmeans)
+from analysis.clustering import (ALGORITHMS, COVARIANCE_TYPE, EPS_VALUES, INIT, K_VALUES, LINKAGE, MIN_SAMPLES, N_INIT,
+                                 NOISE, distances_to_centroids, gmm_criteria, highlights, init_variation, k_distances,
+                                 linkage_comparison, lloyd_history, name_clusters, profile)
 from analysis.features import game_matrix, scale
 from analysis.formatting import number
 from config import GROUP_TEAMS, VARIABLES
@@ -35,29 +36,54 @@ def create_blueprint(df):
 
     matrices = {scope: game_matrix(df, teams) for scope, teams in SCOPES.items()}
     scaled = {scope: scale(X) for scope, X in matrices.items()}
-    results = {scope: {k: run_kmeans(Xs, k) for k in K_VALUES} for scope, Xs in scaled.items()}
+    results = {
+        algo: {scope: {o: spec["run"](Xs, o) for o in spec["options"]} for scope, Xs in scaled.items()}
+        for algo, spec in ALGORITHMS.items()
+    }
+    criteria = {}
+
+    def extra_figures(algo, scope, option):
+        Xs = scaled[scope]
+        if algo == "hierarquico":
+            return {"dendrogram": cc.dendrogram(Xs, option, LINKAGE)}
+        if algo == "dbscan":
+            return {"k_distance": cc.k_distance(k_distances(Xs))}
+        if algo == "gmm":
+            if scope not in criteria:
+                criteria[scope] = gmm_criteria(Xs)
+            return {"gmm_criteria": cc.gmm_criteria_chart(criteria[scope], COVARIANCE_TYPE)}
+        return {}
 
     @bp.route("/")
     def inicio():
-        return render_template("projeto2/inicio.html", main=GROUP_TEAMS, variables=VARIABLES, rows=len(df))
+        return render_template("projeto2/inicio.html", main=GROUP_TEAMS, variables=VARIABLES, rows=len(df),
+                               algorithms=ALGORITHMS)
 
     @bp.route("/kmeans")
     def kmeans():
+        return redirect(url_for("projeto2.algoritmo", algo="kmeans", **request.args))
+
+    @bp.route("/algoritmo/<algo>")
+    def algoritmo(algo):
+        if algo not in ALGORITHMS:
+            abort(404)
+        spec = ALGORITHMS[algo]
         scope = request.args.get("escopo")
         if scope not in SCOPES:
             scope = "ambos"
-        k = request.args.get("k", type=int)
-        if k not in K_VALUES:
-            k = K_VALUES[-1]
+        value = request.args.get("opcao", type=float)
+        option = next((o for o in spec["options"] if o == value), spec["options"][-1])
         variable = request.args.get("variavel")
         if variable not in VARIABLES:
             variable = VARIABLES[0]
 
         Xs = scaled[scope]
-        result = results[scope][k]
+        by_option = results[algo][scope]
+        result = by_option[option]
         labels = result["labels"]
         names = name_clusters(Xs, labels)
-        best = max(K_VALUES, key=lambda value: results[scope][value]["silhouette"])
+        valid = [o for o in spec["options"] if by_option[o]["silhouette"] is not None]
+        best = max(valid, key=lambda o: by_option[o]["silhouette"]) if valid else None
 
         games = df.loc[labels.index, ["data_jogo", "confronto"] + VARIABLES]
         games_by_cluster = {
@@ -66,6 +92,7 @@ def create_blueprint(df):
         }
 
         charts = to_html({
+            **extra_figures(algo, scope, option),
             "pca": cc.pca_scatter(df, labels, names),
             "scatter": cc.scatter(df, labels, names),
             "box": cc.cluster_boxplot(df, labels, names, variable),
@@ -73,22 +100,26 @@ def create_blueprint(df):
             "hist": cc.cluster_histogram(df, labels, names, variable),
             "season": cc.season_line(df, labels, names),
             "counts": cc.cluster_counts(labels, names),
-            "k": cc.k_comparison(results[scope]),
+            "k": cc.k_comparison(by_option, spec["option"], spec["second"]),
         })
 
         return render_template(
-            "projeto2/kmeans.html",
-            scopes=SCOPE_NAMES, scope=scope, k_values=K_VALUES, k=k, variable=variable,
-            variable_names=VARIABLE_NAMES, colors=cc.CLUSTER_COLORS,
+            "projeto2/algoritmo.html",
+            algo=algo, algorithms=ALGORITHMS, spec=spec,
+            scopes=SCOPE_NAMES, scope=scope, option=option, variable=variable,
+            option_label=cc.option_label, variable_names=VARIABLE_NAMES,
+            color=cc.cluster_color, short=cc.short_label, noise=NOISE,
             result=result, names=names, marks=highlights(Xs, labels),
             profile=profile(matrices[scope], labels), games=games_by_cluster,
-            all_results=results[scope], best=best, charts=charts, number=number,
+            all_results=by_option, best=best, charts=charts, number=number,
+            linkages=linkage_comparison(Xs, option) if algo == "hierarquico" else None,
+            eps_values=EPS_VALUES, min_samples=MIN_SAMPLES, n_variables=len(VARIABLES),
         )
 
     @bp.route("/teoria/kmeans")
     def teoria_kmeans():
         Xs = scaled[THEORY_SCOPE]
-        result = results[THEORY_SCOPE][THEORY_K]
+        result = results["kmeans"][THEORY_SCOPE][THEORY_K]
         labels = result["labels"]
         names = name_clusters(Xs, labels)
         game = Xs.index[0]

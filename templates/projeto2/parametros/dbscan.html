@@ -1,0 +1,31 @@
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Hiperparâmetro</th><th>Valor</th><th>Justificativa</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>eps</code></td><td>{{ number(result.params.eps) }}</td>
+        <td>Raio da vizinhança: duas partidas a menos de eps (em z) são vizinhas. Os valores testados ({% for value in eps_values %}{{ number(value) }}{% if not loop.last %}, {% endif %}{% endfor %}) ficam na subida do gráfico de k-distância abaixo. Abaixo de 2,00, quase todas as partidas viram ruído; acima de 2,50, praticamente nenhuma.</td>
+      </tr>
+      <tr>
+        <td><code>min_samples</code></td><td>{{ result.params.min_samples }}</td>
+        <td>Quantas partidas (contando a própria) precisam estar no raio para ela ser um ponto central. A regra usual é pelo menos o número de variáveis + 1 = {{ n_variables }} + 1 = {{ min_samples }}. No Projeto 1 o DBSCAN usou 2 × 7 = 14, mas lá eram 2238 jogos; com 74 a 149 partidas, 14 deixaria quase tudo como ruído.</td>
+      </tr>
+      <tr>
+        <td><code>metric</code></td><td>{{ result.params.metric }}</td>
+        <td>Distância euclidiana nas 7 variáveis padronizadas, a mesma dos outros algoritmos.</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+<p class="table-note">
+  O DBSCAN não recebe K: o número de clusters é consequência de eps e min_samples. Partidas que não estão perto
+  de nenhuma região densa ficam como <strong>ruído</strong> (rótulo −1), em cinza nos gráficos.
+</p>
+
+<h3>Gráfico de k-distância</h3>
+<div class="chart">{{ charts.k_distance | safe }}</div>
+<p class="table-note">
+  Para cada partida, a distância até o seu {{ min_samples }}º vizinho mais próximo, em ordem crescente. O ponto em
+  que a curva começa a subir rápido (o "cotovelo") separa as partidas em regiões densas das isoladas, e é ali que
+  se escolhe o eps.
+</p>

@@ -1,0 +1,251 @@
+{% extends "base.html" %}
+
+{% block title %}{{ spec.name }}{% endblock %}
+
+{% block content %}
+<nav class="algo-tabs" aria-label="Algoritmos">
+  {% for key, item in algorithms.items() %}
+  <a href="/projeto2/algoritmo/{{ key }}?escopo={{ scope }}&variavel={{ variable }}"
+     {% if key == algo %}aria-current="page"{% endif %}>{{ item.name }}</a>
+  {% endfor %}
+</nav>
+
+<h1>{% if algo == "kmeans" %}Parte 1{% else %}Parte 2{% endif %} · {{ spec.name }}</h1>
+<p class="lead">
+  Agrupamento das partidas pelas 7 variáveis padronizadas (z-score). Escolha o recorte,
+  {% if spec.option == "K" %}o número de clusters K{% else %}o raio da vizinhança (eps){% endif %}
+  e a variável do boxplot e do histograma.
+  {% if algo == "kmeans" %}
+  A <a class="on-page" href="/projeto2/teoria/kmeans">teoria do K-Means</a> explica centroide, distância,
+  convergência e inicialização.
+  {% endif %}
+</p>
+
+<section class="card">
+  <form class="filters" method="get" action="/projeto2/algoritmo/{{ algo }}">
+    <label>Recorte
+      <select name="escopo">
+        {% for key, name in scopes.items() %}
+        <option value="{{ key }}" {% if key == scope %}selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>{% if spec.option == "K" %}Número de clusters (K){% else %}Raio da vizinhança (eps){% endif %}
+      <select name="opcao">
+        {% for value in spec.options %}
+        <option value="{{ value }}" {% if value == option %}selected{% endif %}>{{ option_label(spec.option, value) }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Variável (boxplot e histograma)
+      <select name="variavel">
+        {% for col, name in variable_names.items() %}
+        <option value="{{ col }}" {% if col == variable %}selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit">Ver</button>
+  </form>
+</section>
+
+<section class="card">
+  <span class="card-label">(a) Resultados</span>
+  <h2>Hiperparâmetros e resultado</h2>
+  <div class="stats">
+    <div class="stat">
+      <span class="stat-value">{{ number(result.silhouette) if result.silhouette is not none else "—" }}</span>
+      <span class="stat-label">Silhouette Score{% if result.silhouette is none %} (não definido){% endif %}</span>
+    </div>
+    <div class="stat">
+      <span class="stat-value">{{ number(result.davies_bouldin) if result.davies_bouldin is not none else "—" }}</span>
+      <span class="stat-label">Davies-Bouldin (menor = melhor)</span>
+    </div>
+    <div class="stat">
+      <span class="stat-value">{{ result.n_clusters }}</span>
+      <span class="stat-label">clusters encontrados</span>
+    </div>
+    <div class="stat">
+      <span class="stat-value">{{ result.labels | length }}</span>
+      <span class="stat-label">partidas{% if result.n_noise %}, {{ result.n_noise }} como ruído{% endif %}</span>
+    </div>
+  </div>
+  {% include "projeto2/parametros/" ~ algo ~ ".html" %}
+  <p class="table-note">
+    Antes de agrupar, cada variável é padronizada (z = (x − média) ÷ desvio padrão) com o <code>StandardScaler</code>.
+    Sem isso, os pontos (~115 por jogo) dominariam os tocos (~5) em qualquer distância. O <code>StandardScaler</code>
+    usa o desvio populacional (n), e não o amostral (n − 1) do Projeto 1; como o fator é o mesmo em todas as
+    variáveis, os clusters não mudam.
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">(a) Resultados</span>
+  <h2>Clusters identificados — {{ scopes[scope] }}, {{ option_label(spec.option, option) }}</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Critério do enunciado</th><th>Cluster</th></tr></thead>
+      <tbody>
+        {% for title, cluster in marks.items() %}
+        <tr>
+          <td>{{ title }}</td>
+          <td><span class="team-dot" style="background: {{ color(cluster) }}"></span>{{ short(cluster) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">
+    Cada critério vai para o cluster com a maior média da variável. "Equilibrado" é o cluster cujo centro fica
+    mais perto da média geral (z = 0 em todas as variáveis). Com 4 clusters ou menos e 6 critérios, um cluster pode
+    acumular mais de um título.{% if result.n_noise %} As partidas de ruído não entram nessa escolha.{% endif %}
+  </p>
+
+  <h3>Médias de cada cluster</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Cluster</th><th class="num">Jogos</th>
+          {% for col, name in variable_names.items() %}<th class="num">{{ name }}</th>{% endfor %}
+        </tr>
+      </thead>
+      <tbody>
+        {% for cluster, row in profile.iterrows() %}
+        <tr>
+          <td><span class="team-dot" style="background: {{ color(cluster) }}"></span>{{ short(cluster) }}
+            {% if cluster != noise %}<span class="cell-note">{{ names[cluster] }}</span>{% endif %}</td>
+          <td class="num">{{ row.jogos | int }}</td>
+          {% for col in variable_names %}<td class="num">{{ number(row[col]) }}</td>{% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">Médias por jogo, em unidades originais (não padronizadas).</p>
+
+  <h3>Partidas de cada cluster</h3>
+  {% for cluster, rows in games.items() %}
+  <details>
+    <summary>{{ short(cluster) }}{% if cluster != noise %} · {{ names[cluster] }}{% endif %} ({{ rows | length }} jogos)</summary>
+    <div class="table-wrap">
+      <table>
+        <thead>
+          <tr>
+            <th>Data</th><th>Confronto</th>
+            {% for col, name in variable_names.items() %}<th class="num">{{ name }}</th>{% endfor %}
+          </tr>
+        </thead>
+        <tbody>
+          {% for game in rows %}
+          <tr>
+            <td>{{ game.data_jogo.strftime("%d/%m/%Y") }}</td>
+            <td>{{ game.confronto }}</td>
+            {% for col in variable_names %}<td class="num">{{ game[col] | int }}</td>{% endfor %}
+          </tr>
+          {% endfor %}
+        </tbody>
+      </table>
+    </div>
+  </details>
+  {% endfor %}
+</section>
+
+<section class="card">
+  <span class="card-label">(a) Resultados</span>
+  <h2>Gráficos</h2>
+  <h3>1. Dispersão</h3>
+  <div class="chart">{{ charts.pca | safe }}</div>
+  <p class="table-note">
+    As 7 variáveis foram resumidas em 2 eixos pela análise de componentes principais (PCA), só para desenhar.
+    O {{ spec.name }} usou as 7 variáveis.
+  </p>
+  <div class="chart">{{ charts.scatter | safe }}</div>
+  <h3>2. Boxplot por cluster</h3>
+  <div class="chart">{{ charts.box | safe }}</div>
+  <h3>3. Radar com o perfil dos clusters</h3>
+  <div class="chart">{{ charts.radar | safe }}</div>
+  <h3>4. Histograma</h3>
+  <div class="chart">{{ charts.hist | safe }}</div>
+  <h3>5. Evolução ao longo da temporada</h3>
+  <div class="chart">{{ charts.season | safe }}</div>
+  <h3>6. Quantidade de jogos por cluster</h3>
+  <div class="chart">{{ charts.counts | safe }}</div>
+  <h3>7. Comparação entre {% for value in spec.options %}{{ option_label(spec.option, value) }}{% if not loop.last %}, {% endif %}{% endfor %}</h3>
+  <div class="chart">{{ charts.k | safe }}</div>
+</section>
+
+<section class="card">
+  <span class="card-label">(a) Resultados</span>
+  <h2>Silhouette Score por {{ spec.option }} — {{ scopes[scope] }}</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>{{ spec.option }}</th><th class="num">Silhouette</th><th class="num">Davies-Bouldin</th>
+          <th class="num">Clusters</th><th class="num">Ruído</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for value, r in all_results.items() %}
+        <tr>
+          <td>{{ option_label(spec.option, value) }}{% if value == best %} <strong>(maior silhouette)</strong>{% endif %}</td>
+          <td class="num">{{ number(r.silhouette) if r.silhouette is not none else "não definido" }}</td>
+          <td class="num">{{ number(r.davies_bouldin) if r.davies_bouldin is not none else "não definido" }}</td>
+          <td class="num">{{ r.n_clusters }}</td>
+          <td class="num">{{ r.n_noise }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">
+    Silhouette de cada partida: s = (b − a) ÷ máx(a, b), em que a é a distância média até as partidas do próprio
+    cluster e b é a distância média até o cluster vizinho mais próximo; o valor da tabela é a média, de −1 a 1.
+    Davies-Bouldin: para cada cluster, compara o espalhamento interno com a distância ao cluster mais parecido;
+    quanto menor, mais separados os grupos. Os dois só existem com pelo menos 2 clusters e são calculados sem as
+    partidas de ruído.
+  </p>
+</section>
+
+<section class="card interpretation">
+  <span class="card-label">(b) Interpretação</span>
+  <h2>Conclusão</h2>
+  {% if best is none %}
+  <p>
+    No recorte {{ scopes[scope] }}, o {{ spec.name }} não encontrou dois grupos densos em nenhum dos valores de eps
+    testados: forma <strong>uma única região densa</strong> e deixa as partidas mais isoladas como ruído
+    ({% for value, r in all_results.items() %}{{ r.n_noise }} com {{ option_label(spec.option, value) }}{% if not loop.last %}, {% endif %}{% endfor %}).
+    Sem dois clusters, o silhouette não é definido.
+  </p>
+  <p>
+    Esse resultado confirma o que o silhouette baixo dos outros algoritmos sugere: as partidas formam uma nuvem
+    contínua, sem regiões vazias separando tipos de jogo. Os clusters dos outros algoritmos são cortes nessa nuvem.
+    O DBSCAN é útil aqui para outra coisa: as partidas de ruído são os jogos mais atípicos do recorte.
+  </p>
+  {% else %}
+  <p>
+    No recorte {{ scopes[scope] }}, o maior silhouette é o de <strong>{{ option_label(spec.option, best) }}</strong>
+    ({{ number(all_results[best].silhouette) }}).
+    {% if all_results[best].silhouette > 0.5 %}
+    É uma estrutura razoável: as partidas formam grupos bem separados.
+    {% elif all_results[best].silhouette > 0.25 %}
+    É uma estrutura fraca: há grupos, mas com bastante sobreposição.
+    {% else %}
+    Fica abaixo de 0,25, faixa em que não há estrutura forte de grupos: as partidas formam uma nuvem contínua e os
+    clusters são cortes nessa nuvem, não grupos naturalmente separados.
+    {% endif %}
+    Pelo silhouette, a escolha é {{ option_label(spec.option, best) }}.
+    {% if spec.option == "K" %}
+    Valores maiores de K ainda podem ser úteis para descrever perfis de jogo (ofensivo, de rebote, de faltas),
+    desde que se lembre que a separação entre eles é pequena.
+    {% endif %}
+  </p>
+  {% endif %}
+  <p class="table-note">
+    Faixas de referência de Kaufman e Rousseeuw: acima de 0,70 forte; 0,51 a 0,70 razoável; 0,26 a 0,50 fraca;
+    até 0,25 sem estrutura substancial.
+  </p>
+</section>
+
+<p><a class="on-page" href="/projeto2/">← Voltar ao Projeto 2</a></p>
+{% endblock %}

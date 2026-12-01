@@ -3,17 +3,34 @@ import plotly.graph_objects as go
 from plotly.subplots import make_subplots
 from sklearn.decomposition import PCA
 
+from scipy.cluster.hierarchy import dendrogram as scipy_dendrogram
+from scipy.cluster.hierarchy import linkage as scipy_linkage
+
 from analysis.charts import INK, MONTH_ABBREVIATIONS, VARIABLE_NAMES
+from analysis.clustering import EPS_VALUES, MIN_SAMPLES, NOISE, NOISE_NAME
 from analysis.features import scale
 from analysis.formatting import number
 from config import VARIABLES
 
 CLUSTER_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600"]
+NOISE_COLOR = "#8a8984"
 LAYOUT = dict(template="plotly_white", separators=",.")
 
 
+def cluster_color(cluster):
+    return NOISE_COLOR if cluster == NOISE else CLUSTER_COLORS[cluster % len(CLUSTER_COLORS)]
+
+
+def short_label(cluster):
+    return NOISE_NAME if cluster == NOISE else f"Cluster {cluster + 1}"
+
+
 def cluster_label(cluster, names):
-    return f"Cluster {cluster + 1} · {names[cluster]}"
+    return NOISE_NAME if cluster == NOISE else f"{short_label(cluster)} · {names[cluster]}"
+
+
+def option_label(option, value):
+    return f"{option} = {value if isinstance(value, int) else number(value)}"
 
 
 def _clusters(labels):
@@ -46,14 +63,16 @@ def pca_scatter(df, labels, names):
         p = points[rows]
         fig.add_trace(go.Scatter(
             x=p[0], y=p[1], mode="markers", name=cluster_label(cluster, names),
-            marker=dict(size=9, color=CLUSTER_COLORS[cluster], opacity=0.85, line=dict(color="white", width=1)),
+            marker=dict(size=9, color=cluster_color(cluster), opacity=0.85, line=dict(color="white", width=1)),
             hovertext=[h for h, r in zip(hover, rows) if r], hoverinfo="text",
         ))
+        if cluster == NOISE:
+            continue
         fig.add_trace(go.Scatter(
-            x=[p[0].mean()], y=[p[1].mean()], mode="markers", name="Centroide", legendgroup="centroide",
+            x=[p[0].mean()], y=[p[1].mean()], mode="markers", name="Centro do cluster", legendgroup="centroide",
             showlegend=cluster == 0, legendrank=1001,
-            marker=dict(symbol="x", size=16, color=CLUSTER_COLORS[cluster], line=dict(color=INK, width=2)),
-            hovertext=f"Centroide do {cluster_label(cluster, names)}", hoverinfo="text",
+            marker=dict(symbol="x", size=16, color=cluster_color(cluster), line=dict(color=INK, width=2)),
+            hovertext=f"Centro do {cluster_label(cluster, names)}", hoverinfo="text",
         ))
     fig.update_layout(
         title=f"Dispersão das partidas nos 2 componentes principais ({number(ratio.sum())}% da variância das 7 variáveis)",
@@ -73,7 +92,7 @@ def scatter(df, labels, names, x="pontos", y="assistencias"):
         g = games[rows]
         fig.add_trace(go.Scatter(
             x=g[x], y=g[y], mode="markers", name=cluster_label(cluster, names),
-            marker=dict(size=9, color=CLUSTER_COLORS[cluster], opacity=0.85, line=dict(color="white", width=1)),
+            marker=dict(size=9, color=cluster_color(cluster), opacity=0.85, line=dict(color="white", width=1)),
             hovertext=[f"{h}<br>{VARIABLE_NAMES[x]}: {a}<br>{VARIABLE_NAMES[y]}: {b}"
                        for h, a, b in zip([h for h, r in zip(hover, rows) if r], g[x], g[y])],
             hoverinfo="text",
@@ -94,12 +113,12 @@ def cluster_boxplot(df, labels, names, col):
     for cluster in _clusters(labels):
         rows = labels == cluster
         fig.add_trace(go.Box(
-            y=games.loc[rows, col], name=f"Cluster {cluster + 1}", legendgroup=str(cluster),
+            y=games.loc[rows, col], name=short_label(cluster), legendgroup=str(cluster),
             boxmean="sd", quartilemethod="linear", boxpoints="outliers",
-            marker=dict(color=CLUSTER_COLORS[cluster], size=8),
-            line=dict(color=CLUSTER_COLORS[cluster], width=2),
+            marker=dict(color=cluster_color(cluster), size=8),
+            line=dict(color=cluster_color(cluster), width=2),
             text=[h for h, r in zip(hover, rows) if r],
-            hovertemplate="%{text}<br>%{y}<extra>" + f"Cluster {cluster + 1}" + "</extra>",
+            hovertemplate="%{text}<br>%{y}<extra>" + short_label(cluster) + "</extra>",
         ))
     fig.update_layout(
         title=f"Boxplot por cluster — {VARIABLE_NAMES[col]} por jogo "
@@ -120,7 +139,7 @@ def radar(df, labels, names):
         values = list(z.loc[cluster]) + [z.loc[cluster].iloc[0]]
         fig.add_trace(go.Scatterpolar(
             r=values, theta=theta, name=cluster_label(cluster, names), fill="toself",
-            line=dict(color=CLUSTER_COLORS[cluster], width=2), opacity=0.75,
+            line=dict(color=cluster_color(cluster), width=2), opacity=0.75,
             hovertemplate="%{theta}: %{r:.2f} desvios da média<extra></extra>",
         ))
     fig.update_layout(
@@ -141,8 +160,8 @@ def cluster_histogram(df, labels, names, col):
         fig.add_trace(go.Histogram(
             x=s[labels == cluster], name=cluster_label(cluster, names),
             xbins=dict(start=s.min() - 0.5, end=s.max() + 0.5, size=width),
-            marker=dict(color=CLUSTER_COLORS[cluster], line=dict(color="white", width=1)),
-            hovertemplate=f"Cluster {cluster + 1}<br>{VARIABLE_NAMES[col]}: %{{x}}<br>%{{y}} jogos<extra></extra>",
+            marker=dict(color=cluster_color(cluster), line=dict(color="white", width=1)),
+            hovertemplate=f"{short_label(cluster)}<br>{VARIABLE_NAMES[col]}: %{{x}}<br>%{{y}} jogos<extra></extra>",
         ))
     fig.update_layout(
         title=f"Histograma — {VARIABLE_NAMES[col]} por jogo, empilhado por cluster (faixas de {width})",
@@ -163,9 +182,9 @@ def season_line(df, labels, names):
     for cluster in _clusters(labels):
         fig.add_trace(go.Scatter(
             x=x, y=share[cluster], mode="lines+markers", name=cluster_label(cluster, names),
-            line=dict(color=CLUSTER_COLORS[cluster], width=2), marker=dict(size=8),
+            line=dict(color=cluster_color(cluster), width=2), marker=dict(size=8),
             customdata=list(zip(counts[cluster], counts.sum(axis=1))),
-            hovertemplate=f"Cluster {cluster + 1}<br>%{{x}}: %{{y:.2f}}% "
+            hovertemplate=f"{short_label(cluster)}<br>%{{x}}: %{{y:.2f}}% "
                           "(%{customdata[0]} de %{customdata[1]} jogos)<extra></extra>",
         ))
     fig.update_layout(
@@ -182,8 +201,8 @@ def cluster_counts(labels, names):
     counts = labels.value_counts().reindex(clusters)
     share = counts / counts.sum() * 100
     fig = go.Figure(go.Bar(
-        x=[f"Cluster {c + 1}" for c in clusters], y=counts.values,
-        marker=dict(color=[CLUSTER_COLORS[c] for c in clusters], cornerradius=4),
+        x=[short_label(c) for c in clusters], y=counts.values,
+        marker=dict(color=[cluster_color(c) for c in clusters], cornerradius=4),
         text=[f"{n} ({number(p)}%)" for n, p in zip(counts, share)], textposition="outside",
         hovertext=[f"{cluster_label(c, names)}<br>{n} jogos ({number(p)}%)" for c, n, p in zip(clusters, counts, share)],
         hoverinfo="text", showlegend=False,
@@ -197,32 +216,104 @@ def cluster_counts(labels, names):
     return fig
 
 
-def k_comparison(results):
-    ks = sorted(results)
-    silhouettes = [results[k]["silhouette"] for k in ks]
-    inertias = [results[k]["inertia"] for k in ks]
-    best = ks[silhouettes.index(max(silhouettes))]
-    labels = [f"K = {k}" for k in ks]
+SECOND_METRICS = {
+    "inertia": ("Inércia / WCSS (menor = grupos mais compactos)", "Inércia (soma das distâncias² em z)"),
+    "bic": ("BIC (menor = melhor ajuste)", "BIC"),
+    "davies_bouldin": ("Davies-Bouldin (menor = grupos mais separados)", "Índice de Davies-Bouldin"),
+    "n_noise": ("Partidas marcadas como ruído", "Número de partidas"),
+}
+
+
+def _metric_text(value):
+    if value is None:
+        return "não definido"
+    return number(value) if isinstance(value, float) else str(value)
+
+
+def k_comparison(results, option="K", second="inertia"):
+    values = list(results)
+    silhouettes = [results[v]["silhouette"] for v in values]
+    seconds = [results[v][second] for v in values]
+    valid = [s for s in silhouettes if s is not None]
+    best = values[silhouettes.index(max(valid))] if valid else None
+    labels = [option_label(option, v) for v in values]
+    second_title, second_axis = SECOND_METRICS[second]
     fig = make_subplots(rows=1, cols=2, horizontal_spacing=0.12,
-                        subplot_titles=["Silhouette Score (maior = grupos mais separados)",
-                                        "Inércia / WCSS (menor = grupos mais compactos)"])
+                        subplot_titles=["Silhouette Score (maior = grupos mais separados)", second_title])
     fig.add_trace(go.Bar(
-        x=labels, y=silhouettes, showlegend=False,
-        marker=dict(color=[CLUSTER_COLORS[0] if k == best else "#b6d5f8" for k in ks], cornerradius=4),
-        text=[number(s) for s in silhouettes], textposition="outside",
-        hovertext=[f"K = {k}: silhouette {number(s)}" for k, s in zip(ks, silhouettes)], hoverinfo="text",
+        x=labels, y=[s or 0 for s in silhouettes], showlegend=False,
+        marker=dict(color=[CLUSTER_COLORS[0] if v == best else "#b6d5f8" for v in values], cornerradius=4),
+        text=[_metric_text(s) for s in silhouettes], textposition="outside",
+        hovertext=[f"{l}: silhouette {_metric_text(s)}" for l, s in zip(labels, silhouettes)], hoverinfo="text",
     ), row=1, col=1)
     fig.add_trace(go.Scatter(
-        x=labels, y=inertias, mode="lines+markers+text", showlegend=False,
+        x=labels, y=seconds, mode="lines+markers+text", showlegend=False,
         line=dict(color=INK, width=2), marker=dict(size=9, color=INK),
-        text=[number(i) for i in inertias], textposition="top center",
-        hovertext=[f"K = {k}: inércia {number(i)}" for k, i in zip(ks, inertias)], hoverinfo="text",
+        text=[_metric_text(x) for x in seconds], textposition="top center",
+        hovertext=[f"{l}: {_metric_text(x)}" for l, x in zip(labels, seconds)], hoverinfo="text",
     ), row=1, col=2)
-    fig.update_xaxes(title_text="Número de clusters (K)")
-    fig.update_yaxes(title_text="Silhouette (−1 a 1)", range=[0, max(silhouettes) * 1.25], row=1, col=1)
-    fig.update_yaxes(title_text="Inércia (soma das distâncias² em z)", range=[0, max(inertias) * 1.15], row=1, col=2)
-    fig.update_layout(title=f"Comparação entre K = {', '.join(map(str, ks))} (destaque: maior silhouette, K = {best})",
-                      height=460, **LAYOUT)
+    finite = [x for x in seconds if x is not None]
+    fig.update_xaxes(title_text="Número de clusters (K)" if option == "K" else "Raio da vizinhança (eps)")
+    fig.update_yaxes(title_text="Silhouette (−1 a 1)", range=[0, (max(valid) if valid else 1) * 1.25], row=1, col=1)
+    fig.update_yaxes(title_text=second_axis, range=[0, (max(finite) if finite else 1) * 1.15], row=1, col=2)
+    highlight = f" (destaque: maior silhouette, {option_label(option, best)})" if best is not None else ""
+    fig.update_layout(title=f"Comparação entre {', '.join(labels)}{highlight}", height=460, **LAYOUT)
+    return fig
+
+
+def dendrogram(Xs, k, linkage="ward"):
+    Z = scipy_linkage(Xs, method=linkage)
+    tree = scipy_dendrogram(Z, no_plot=True)
+    cut = (Z[-k, 2] + Z[-(k - 1), 2]) / 2
+    fig = go.Figure()
+    for xs, ys in zip(tree["icoord"], tree["dcoord"]):
+        fig.add_trace(go.Scatter(x=xs, y=ys, mode="lines", line=dict(color=INK, width=1),
+                                 hoverinfo="skip", showlegend=False))
+    fig.add_hline(y=cut, line=dict(color=CLUSTER_COLORS[1], dash="dash", width=2),
+                  annotation_text=f"corte para K = {k} (altura {number(cut)})", annotation_position="top right")
+    fig.update_layout(
+        title=f"Dendrograma (ligação {linkage}): cada junção une os dois grupos mais parecidos",
+        xaxis=dict(title=f"Partidas ({len(Xs)}, na ordem da árvore)", showticklabels=False),
+        yaxis_title="Distância da junção (em z)",
+        height=520, **LAYOUT,
+    )
+    return fig
+
+
+def k_distance(distances):
+    fig = go.Figure(go.Scatter(
+        x=list(range(1, len(distances) + 1)), y=distances, mode="lines+markers",
+        line=dict(color=CLUSTER_COLORS[0], width=2), marker=dict(size=5), showlegend=False,
+        hovertemplate="Partida %{x}<br>Distância: %{y:.2f}<extra></extra>",
+    ))
+    for i, eps in enumerate(EPS_VALUES):
+        fig.add_hline(y=eps, line=dict(color=INK, dash=["dot", "dash", "longdash"][i % 3], width=1.5),
+                      annotation_text=f"eps = {number(eps)}", annotation_position="top left")
+    fig.update_layout(
+        title=f"Gráfico de k-distância: distância de cada partida ao seu {MIN_SAMPLES}º vizinho mais próximo",
+        xaxis_title="Partidas, da mais cercada para a mais isolada",
+        yaxis_title=f"Distância ao {MIN_SAMPLES}º vizinho (em z)",
+        height=460, **LAYOUT,
+    )
+    return fig
+
+
+def gmm_criteria_chart(table, chosen):
+    fig = make_subplots(rows=1, cols=2, horizontal_spacing=0.12,
+                        subplot_titles=["BIC (menor = melhor)", "AIC (menor = melhor)"])
+    for i, (covariance, rows) in enumerate(table.groupby("covariance", sort=False)):
+        for col, metric in enumerate(["bic", "aic"], start=1):
+            fig.add_trace(go.Scatter(
+                x=rows["k"], y=rows[metric], mode="lines+markers", name=covariance, legendgroup=covariance,
+                showlegend=col == 1,
+                line=dict(color=CLUSTER_COLORS[i], width=3 if covariance == chosen else 1.5),
+                marker=dict(size=8 if covariance == chosen else 6),
+                hovertemplate=f"{covariance}<br>K = %{{x}}<br>{metric.upper()}: %{{y:.2f}}<extra></extra>",
+            ), row=1, col=col)
+    fig.update_xaxes(title_text="Número de componentes (K)", dtick=1)
+    fig.update_yaxes(title_text="Critério de informação")
+    fig.update_layout(title=f"GMM: BIC e AIC por tipo de covariância (linha grossa = {chosen}, a escolhida)",
+                      height=480, legend=dict(_legend(-0.25), title=dict(text="covariance_type ")), **LAYOUT)
     return fig
 
 

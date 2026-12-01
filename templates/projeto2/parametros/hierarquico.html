@@ -1,0 +1,48 @@
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Hiperparâmetro</th><th>Valor</th><th>Justificativa</th></tr></thead>
+    <tbody>
+      <tr>
+        <td><code>n_clusters</code></td><td>{{ result.params.n_clusters }}</td>
+        <td>Onde a árvore é cortada. O algoritmo monta a árvore inteira uma vez; mudar o K só muda a altura do corte (linha tracejada no dendrograma).</td>
+      </tr>
+      <tr>
+        <td><code>linkage</code></td><td>{{ result.params.linkage }}</td>
+        <td>Define o que é "distância entre dois grupos". O Ward junta, a cada passo, os dois grupos cuja união aumenta menos a soma dos quadrados dentro dos grupos: é o mesmo critério do K-Means, o que deixa os dois comparáveis. A tabela abaixo mostra por que as outras ligações foram descartadas.</td>
+      </tr>
+      <tr>
+        <td><code>metric</code></td><td>{{ result.params.metric }}</td>
+        <td>Distância euclidiana nas 7 variáveis padronizadas. O Ward só funciona com ela.</td>
+      </tr>
+    </tbody>
+  </table>
+</div>
+
+<h3>Comparação das ligações com {{ option_label(spec.option, option) }}</h3>
+<div class="table-wrap">
+  <table>
+    <thead><tr><th>Ligação</th><th class="num">Silhouette</th><th>Tamanho dos clusters (jogos)</th></tr></thead>
+    <tbody>
+      {% for row in linkages %}
+      <tr>
+        <td><code>{{ row.linkage }}</code>{% if row.linkage == result.params.linkage %} <strong>(usada)</strong>{% endif %}</td>
+        <td class="num">{{ number(row.silhouette) if row.silhouette is not none else "não definido" }}</td>
+        <td>{{ row.tamanhos | join(" · ") }}</td>
+      </tr>
+      {% endfor %}
+    </tbody>
+  </table>
+</div>
+<p class="table-note">
+  As ligações single e average costumam ter silhouette maior, mas à custa de clusters com 1 a 5 jogos: elas separam
+  as partidas mais atípicas e deixam quase todo o resto num grupo só. Isso não descreve perfis de jogo. O Ward forma
+  grupos de tamanhos parecidos, que é o que o enunciado pede analisar.
+</p>
+
+<h3>Dendrograma</h3>
+<div class="chart">{{ charts.dendrogram | safe }}</div>
+<p class="table-note">
+  Lendo de baixo para cima: cada partida começa sozinha, e cada traço horizontal une os dois grupos mais parecidos
+  naquele momento. Quanto mais alta a junção, mais diferentes eram os grupos unidos. Cortar na linha tracejada dá os
+  {{ option }} clusters desta página.
+</p>
