@@ -1,0 +1,207 @@
+{% extends "base.html" %}
+
+{% block title %}Teoria do GMM{% endblock %}
+
+{% block head %}
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+{% endblock %}
+
+{% block content %}
+{% include "projeto2/teoria_abas.html" %}
+
+<h1>Teoria · Mistura de gaussianas (GMM)</h1>
+<p class="lead">
+  Como o GMM descreve as partidas como uma mistura de nuvens em forma de sino e como o algoritmo EM ajusta essa
+  mistura, com exemplos tirados das {{ rows }} partidas do recorte {{ scope_name }} e K = {{ k }}. Os resultados
+  completos e a escolha do <code>covariance_type</code> estão na
+  <a class="on-page" href="/projeto2/algoritmo/gmm">página do GMM</a>.
+</p>
+
+<section class="card">
+  <span class="card-label">Ideia geral</span>
+  <h2>Os dados como uma mistura</h2>
+  <p>
+    O GMM (<em>Gaussian Mixture Model</em>) supõe que cada partida foi "sorteada" de uma entre K distribuições
+    normais (gaussianas). Cada gaussiana \(k\) tem um centro \(\mu_k\), um espalhamento \(\Sigma_k\) e um peso
+    \(\pi_k\), a fração das partidas que vem dela. A densidade de uma partida \(x\) é:
+  </p>
+  \[ p(x) = \sum_{k=1}^{K} \pi_k \, \mathcal{N}(x \mid \mu_k, \Sigma_k), \qquad \sum_{k=1}^{K} \pi_k = 1 \]
+  <p>
+    Com <code>covariance_type = "{{ covariance }}"</code>, cada nuvem é redonda: \(\Sigma_k = \sigma_k^2 I\), uma
+    variância só, igual nas {{ d }} direções. A gaussiana fica:
+  </p>
+  \[ \mathcal{N}(x \mid \mu_k, \sigma_k^2 I) = (2\pi\sigma_k^2)^{-d/2} \exp\!\left( -\frac{\lVert x - \mu_k \rVert^2}{2\sigma_k^2} \right) \]
+  <p>
+    A densidade cai com a distância ao centro, como no K-Means, mas cai mais devagar nas nuvens com
+    \(\sigma_k^2\) maior. As {{ k }} gaussianas ajustadas no recorte:
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Componente</th><th class="num">Peso \(\pi_k\)</th><th class="num">Variância \(\sigma_k^2\)</th><th class="num">Partidas atribuídas</th></tr>
+      </thead>
+      <tbody>
+        {% for cluster in range(weights | length) %}
+        <tr>
+          <td><span class="team-dot" style="background: {{ colors[cluster] }}"></span>Cluster {{ cluster + 1 }}
+            <span class="cell-note">{{ names[cluster] }}</span></td>
+          <td class="num">{{ number(weights[cluster] * 100) }}%</td>
+          <td class="num">{{ number(variances[cluster]) }}</td>
+          <td class="num">{{ sizes.get(cluster, 0) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">
+    Variâncias em z²: 1 é o espalhamento de cada variável no recorte inteiro.
+    {% if variances.max() < 1 %}Todas ficam abaixo de 1 porque cada nuvem cobre só uma parte das partidas.{% endif %}
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">Conceito 1</span>
+  <h2>Atribuição suave: a responsabilidade</h2>
+  <p>
+    O K-Means coloca cada partida em um cluster e pronto. O GMM calcula a <strong>probabilidade</strong> de a
+    partida \(x_i\) ter vindo de cada gaussiana, chamada de responsabilidade \(\gamma_{ik}\) (regra de Bayes):
+  </p>
+  \[ \gamma_{ik} = \frac{\pi_k \, \mathcal{N}(x_i \mid \mu_k, \sigma_k^2 I)}{\sum_{j=1}^{K} \pi_j \, \mathcal{N}(x_i \mid \mu_j, \sigma_j^2 I)} \]
+  <p>
+    As responsabilidades de uma partida somam 1, e o cluster mostrado no site é o de maior \(\gamma_{ik}\).
+    A partida mais "indecisa" do recorte é {{ uncertain }}:
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Componente</th><th class="num">Responsabilidade \(\gamma_{ik}\)</th></tr></thead>
+      <tbody>
+        {% for cluster in range(uncertain_proba | length) %}
+        <tr>
+          <td><span class="team-dot" style="background: {{ colors[cluster] }}"></span>Cluster {{ cluster + 1 }}
+            <span class="cell-note">{{ names[cluster] }}</span></td>
+          <td class="num">{{ number(uncertain_proba[cluster] * 100) }}%</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p>
+    O K-Means poria essa partida num cluster sem avisar que ela está quase na fronteira; o GMM mostra que nenhum
+    componente passa de {{ number(uncertain_proba.max() * 100) }}%.
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">Conceito 2</span>
+  <h2>O algoritmo EM</h2>
+  <p>
+    Os parâmetros são escolhidos para maximizar a <strong>log-verossimilhança</strong>, que mede o quanto a mistura
+    explica as partidas observadas:
+  </p>
+  \[ \ln L = \sum_{i=1}^{n} \ln \sum_{k=1}^{K} \pi_k \, \mathcal{N}(x_i \mid \mu_k, \sigma_k^2 I) \]
+  <p>
+    Não há fórmula direta para o máximo, porque o logaritmo de uma soma não se separa. O algoritmo
+    <strong>EM</strong> (<em>Expectation-Maximization</em>) resolve isso alternando dois passos, como o K-Means:
+  </p>
+  <ol>
+    <li><strong>Passo E (expectativa):</strong> com os parâmetros atuais, calcula as responsabilidades
+      \(\gamma_{ik}\) de todas as partidas (fórmula acima).</li>
+    <li><strong>Passo M (maximização):</strong> recalcula os parâmetros como médias ponderadas pelas
+      responsabilidades:</li>
+  </ol>
+  \[ N_k = \sum_{i=1}^{n} \gamma_{ik}, \qquad \pi_k = \frac{N_k}{n}, \qquad \mu_k = \frac{1}{N_k} \sum_{i=1}^{n} \gamma_{ik}\, x_i, \qquad \sigma_k^2 = \frac{1}{d\,N_k} \sum_{i=1}^{n} \gamma_{ik} \lVert x_i - \mu_k \rVert^2 \]
+  <p>
+    \(N_k\) é o "número efetivo" de partidas do componente: cada partida conta com o peso da sua responsabilidade.
+    Se as responsabilidades fossem só 0 ou 1, \(\mu_k\) seria exatamente o centroide do K-Means. Cada rodada dos dois
+    passos nunca diminui \(\ln L\), então o EM converge, mas, como o K-Means, para um máximo <em>local</em>.
+  </p>
+  <div class="chart">{{ charts.em | safe }}</div>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Semente</th><th class="num">Iterações</th><th class="num">\(\ln L\) final</th><th class="num">Menor componente (partidas)</th><th class="num">Menor variância</th></tr>
+      </thead>
+      <tbody>
+        {% for seed, run in runs.items() %}
+        <tr>
+          <td>{{ seed }}{% if run.weights.min() * rows < degenerate %} <strong>(colapsou)</strong>{% endif %}</td>
+          <td class="num">{{ run.history | length }}</td>
+          <td class="num">{{ number(run.history[-1]) }}</td>
+          <td class="num">{{ number(run.weights.min() * rows) }}</td>
+          <td class="num">{{ number(run.variances.min()) }}</td>
+        </tr>
+        {% endfor %}
+        <tr>
+          <td>Modelo usado (início pelo K-Means, <code>n_init = {{ n_init }}</code>)</td>
+          <td class="num">—</td>
+          <td class="num">{{ number(loglik) }}</td>
+          <td class="num">{{ number(weights.min() * rows) }}</td>
+          <td class="num">{{ number(variances.min()) }}</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">
+    No gráfico, o EM parte de {{ k }} partidas sorteadas como centros (<code>init_params = "random_from_data"</code>),
+    para mostrar a subida desde o começo. O modelo do projeto parte do resultado do K-Means, o padrão do
+    <code>scikit-learn</code>, e repete {{ n_init }} vezes.
+  </p>
+  <p>
+    <strong>Cuidado com a log-verossimilhança alta demais.</strong> Se uma gaussiana se encolhe sobre uma ou duas
+    partidas, \(\sigma_k^2 \to 0\) e \(\mathcal{N}(x_i \mid \mu_k, \sigma_k^2 I) \to \infty\) para essas partidas:
+    \(\ln L\) sobe sem limite, mas o "cluster" não descreve nada.
+    {% if collapsed %}
+    É o que acontece com a{% if collapsed | length > 1 %}s sementes{% else %} semente{% endif %}
+    {{ collapsed | join(", ") }}: o menor componente fica com menos de {{ degenerate }} partidas e a variância perto
+    de 0, e o \(\ln L\) final passa o do modelo usado.
+    {% else %}
+    Nenhuma das {{ runs | length }} sementes do gráfico chegou a esse ponto, mas com outras sementes isso acontece.
+    {% endif %}
+    O
+    <code>scikit-learn</code> soma uma pequena constante às variâncias (<code>reg_covar</code> = 10⁻⁶) para a
+    conta não explodir, mas não impede o colapso. Por isso o projeto inicia pelo K-Means, com componentes de
+    tamanhos razoáveis, em vez de buscar o maior \(\ln L\) a qualquer custo.
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">Conceito 3</span>
+  <h2>BIC e AIC: quantos parâmetros vale a pena ter</h2>
+  <p>
+    Mais componentes ou formatos mais livres sempre aumentam \(\ln L\), mesmo quando só ajustam ruído. O BIC e o AIC
+    descontam pontos pelo número de parâmetros \(p\):
+  </p>
+  \[ \text{BIC} = -2 \ln L + p \ln n, \qquad \text{AIC} = -2 \ln L + 2p \]
+  <p>
+    Quanto menor, melhor. Com \(n\) = {{ rows }}, \(\ln n \approx\) {{ number(ln_n) }} &gt; 2, então o BIC
+    pune cada parâmetro mais que o AIC. No modelo esférico com K = {{ k }} e \(d\) = {{ d }} variáveis:
+  </p>
+  \[ p = \underbrace{K d}_{\text{centros}} + \underbrace{K}_{\text{variâncias}} + \underbrace{K - 1}_{\text{pesos}} = {{ k * d }} + {{ k }} + {{ k - 1 }} = {{ n_params }} \]
+  <p>
+    (os pesos são \(K - 1\) porque o último é 1 menos a soma dos outros). Com \(\ln L\) = {{ number(loglik) }}:
+    BIC = {{ number(bic) }} e AIC = {{ number(aic) }}. No formato <code>full</code>, cada componente teria uma
+    matriz de covariância própria, com \(d(d+1)/2\) = {{ (d * (d + 1)) // 2 }} valores em vez de 1, e
+    \(p\) passaria de {{ n_params }} para {{ k * d + k * ((d * (d + 1)) // 2) + k - 1 }}: muitos parâmetros para
+    {{ rows }} partidas.
+  </p>
+</section>
+
+<section class="card interpretation">
+  <span class="card-label">(b) Interpretação</span>
+  <h2>O que isso significa para estes dados</h2>
+  <p>
+    O GMM é o K-Means com duas liberdades a mais: cada nuvem tem seu próprio tamanho (\(\sigma_k^2\) e \(\pi_k\)
+    diferentes) e cada partida tem uma probabilidade em vez de um rótulo fixo. Nestes dados, as variâncias dos
+    componentes ficam entre {{ number(variances.min()) }} e {{ number(variances.max()) }}, e partidas como
+    {{ uncertain }} se dividem entre vários componentes sem que nenhum passe de
+    {{ number(uncertain_proba.max() * 100) }}%. As nuvens se sobrepõem bastante, o que é a versão probabilística do
+    silhouette baixo.
+  </p>
+  <p>
+    A vantagem para o relatório é poder dizer <em>com que segurança</em> uma partida pertence a um perfil: jogos com
+    responsabilidade acima de 90% são exemplos claros do perfil; jogos divididos estão na fronteira entre perfis.
+  </p>
+</section>
+
+<p><a class="on-page" href="/projeto2/algoritmo/gmm">← Voltar ao GMM</a></p>
+{% endblock %}

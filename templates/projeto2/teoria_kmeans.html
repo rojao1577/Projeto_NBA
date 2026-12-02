@@ -7,10 +7,12 @@
 {% endblock %}
 
 {% block content %}
+{% include "projeto2/teoria_abas.html" %}
+
 <h1>Teoria · K-Means</h1>
 <p class="lead">
   Como o K-Means funciona, passo a passo, com exemplos tirados das {{ rows }} partidas do recorte
-  {{ scope_name }} e K = {{ k }}. Os resultados completos estão na <a class="on-page" href="/projeto2/kmeans">página do K-Means</a>.
+  {{ scope_name }} e K = {{ k }}. Os resultados completos estão na <a class="on-page" href="/projeto2/algoritmo/kmeans">página do K-Means</a>.
 </p>
 
 <section class="card">
@@ -199,5 +201,5 @@
   </p>
 </section>
 
-<p><a class="on-page" href="/projeto2/kmeans">← Voltar ao K-Means</a></p>
+<p><a class="on-page" href="/projeto2/algoritmo/kmeans">← Voltar ao K-Means</a></p>
 {% endblock %}

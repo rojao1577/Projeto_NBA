@@ -1,0 +1,150 @@
+{% extends "base.html" %}
+
+{% block title %}Teoria do Spectral{% endblock %}
+
+{% block head %}
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+{% endblock %}
+
+{% block content %}
+{% include "projeto2/teoria_abas.html" %}
+
+<h1>Teoria · Agrupamento espectral (Spectral)</h1>
+<p class="lead">
+  Como o Spectral transforma as partidas numa rede e usa os autovetores dela para agrupar, com exemplos tirados das
+  {{ rows }} partidas do recorte {{ scope_name }}. Os resultados completos estão na
+  <a class="on-page" href="/projeto2/algoritmo/espectral">página do Spectral</a>.
+</p>
+
+<section class="card">
+  <span class="card-label">Ideia geral</span>
+  <h2>Agrupar cortando uma rede</h2>
+  <p>
+    Os outros algoritmos olham para a posição das partidas no espaço das 7 variáveis. O Spectral olha para
+    <strong>quem é vizinho de quem</strong>: cada partida vira um nó de uma rede (um grafo), ligada às partidas
+    mais parecidas com ela. Um bom cluster é um pedaço da rede com muitas ligações por dentro e poucas para fora.
+  </p>
+  <p>
+    Encontrar o melhor corte diretamente é inviável (seria preciso testar todas as divisões possíveis). O truque
+    do Spectral é que os <strong>autovetores</strong> de uma matriz da rede, o Laplaciano, dão uma boa aproximação
+    desse corte com uma conta de álgebra linear.
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">Conceito 1</span>
+  <h2>A matriz de afinidade</h2>
+  <p>
+    Com <code>affinity = "nearest_neighbors"</code>, cada partida \(i\) se liga às suas {{ n_neighbors }} partidas
+    mais próximas (contando ela mesma). Como "\(j\) está entre os vizinhos de \(i\)" não implica o contrário, o
+    <code>scikit-learn</code> faz a média das duas direções:
+  </p>
+  \[ A_{ij} = \begin{cases} 1 & \text{se } j \text{ está entre os } {{ n_neighbors }} \text{ vizinhos de } i \\ 0 & \text{caso contrário} \end{cases} \qquad W = \tfrac{1}{2}\,(A + A^\top) \]
+  <p>
+    Assim, \(W_{ij}\) = 1 quando as duas partidas se escolhem, 0,5 quando só uma escolhe a outra, e 0 quando
+    nenhuma escolhe. O <strong>grau</strong> de uma partida é a soma das suas ligações, \(D_{ii} = \sum_j W_{ij}\).
+  </p>
+  <div class="stats">
+    <div class="stat">
+      <span class="stat-value">{{ graph.edges }}</span>
+      <span class="stat-label">ligações entre partidas diferentes</span>
+    </div>
+    <div class="stat">
+      <span class="stat-value">{{ graph.degrees.min() }} a {{ graph.degrees.max() }}</span>
+      <span class="stat-label">vizinhos por partida (média {{ number(graph.degrees.mean()) }})</span>
+    </div>
+    <div class="stat">
+      <span class="stat-value">{{ graph.components }}</span>
+      <span class="stat-label">componente{% if graph.components > 1 %}s{% endif %} conexo{% if graph.components > 1 %}s{% endif %}</span>
+    </div>
+  </div>
+  <p class="table-note">
+    Toda partida tem pelo menos {{ n_neighbors - 1 }} vizinhas (as que ela escolheu); algumas têm mais porque
+    também foram escolhidas por outras. {% if graph.components == 1 %}A rede é uma peça só: de qualquer partida dá
+    para chegar a qualquer outra andando pelas ligações.{% endif %}
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">Conceito 2</span>
+  <h2>O Laplaciano e o corte da rede</h2>
+  <p>
+    O <strong>Laplaciano</strong> da rede é \(L = D - W\), em que \(D\) é a matriz diagonal com os graus. Para
+    qualquer vetor \(f\) que dê um número a cada partida, vale:
+  </p>
+  \[ f^\top L f = \frac{1}{2} \sum_{i,j} W_{ij}\, (f_i - f_j)^2 \]
+  <p>
+    Esse valor é pequeno quando partidas ligadas recebem números parecidos. Se \(f\) vale 1 num grupo e 0 no outro,
+    \(f^\top L f\) soma exatamente as ligações cortadas entre os dois grupos. Para não premiar cortes que só separam
+    uma partida solta, usa-se o <strong>corte normalizado</strong>, que divide pelo "volume" (soma dos graus) de
+    cada lado:
+  </p>
+  \[ \text{Ncut}(A, B) = \text{cut}(A, B) \left( \frac{1}{\text{vol}(A)} + \frac{1}{\text{vol}(B)} \right) \]
+  <p>
+    Minimizar o Ncut exatamente é inviável, mas, se \(f\) puder ter qualquer valor real (e não só 0 ou 1), a
+    solução são os autovetores dos menores autovalores do <strong>Laplaciano normalizado</strong>:
+  </p>
+  \[ L_{\text{sym}} = I - D^{-1/2}\, W\, D^{-1/2} \]
+</section>
+
+<section class="card">
+  <span class="card-label">Conceito 3</span>
+  <h2>O algoritmo, passo a passo</h2>
+  <ol>
+    <li><strong>Rede:</strong> monta \(W\) com os {{ n_neighbors }} vizinhos de cada partida.</li>
+    <li><strong>Laplaciano:</strong> calcula \(L_{\text{sym}}\).</li>
+    <li><strong>Autovetores:</strong> pega os K autovetores dos K menores autovalores e forma uma matriz
+      \(n \times K\): cada partida passa a ser descrita por K números em vez de 7.</li>
+    <li><strong>Agrupamento:</strong> roda o K-Means nessas novas coordenadas. Por isso o Spectral tem
+      <code>random_state</code>.</li>
+  </ol>
+  <p>
+    Nas novas coordenadas, partidas bem ligadas na rede ficam juntas mesmo que, no espaço original, o grupo tenha
+    formato alongado ou curvo. É isso que permite ao Spectral achar grupos que o K-Means sozinho não acha.
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">Conceito 4</span>
+  <h2>Os autovalores dizem quantos grupos a rede tem</h2>
+  <p>
+    Os autovalores de \(L_{\text{sym}}\) ficam entre 0 e 2. O número de autovalores iguais a 0 é o número de pedaços
+    desconectados da rede. Se a rede tivesse K grupos quase separados, haveria K autovalores perto de 0 e depois um
+    salto (o <em>eigengap</em>). A posição do maior salto é uma estimativa de K:
+  </p>
+  \[ \hat K = \arg\max_{k} \, (\lambda_{k+1} - \lambda_k) \]
+  <div class="chart">{{ charts.eigen | safe }}</div>
+  <p>
+    Aqui, \(\lambda_1\) = {{ number(graph["values"][0]) }} (a rede é {% if graph.components == 1 %}uma peça só{% else %}dividida em {{ graph.components }} peças{% endif %})
+    e \(\lambda_2\) = {{ number(graph["values"][1]) }}. O maior salto fica entre \(\lambda_{{ '{' }}{{ graph.suggested }}{{ '}' }}\) e
+    \(\lambda_{{ '{' }}{{ graph.suggested + 1 }}{{ '}' }}\), o que sugere K = {{ graph.suggested }}.
+  </p>
+</section>
+
+<section class="card interpretation">
+  <span class="card-label">(b) Interpretação</span>
+  <h2>O que isso significa para estes dados</h2>
+  {% if graph.suggested == 1 %}
+  <p>
+    O eigengap sugere <strong>K = 1</strong>: depois do primeiro autovalor (sempre 0), o segundo já fica longe de 0
+    e os seguintes sobem aos poucos, sem um degrau. A rede de partidas não tem pedaços quase separados: qualquer
+    corte em 2, 3 ou 4 grupos corta muitas ligações. É a mesma conclusão do DBSCAN, que encontrou uma só região
+    densa, agora vista pela rede de vizinhos.
+  </p>
+  {% else %}
+  <p>
+    O eigengap sugere <strong>K = {{ graph.suggested }}</strong>: há {{ graph.suggested }} autovalores pequenos
+    antes do maior salto, sinal de {{ graph.suggested }} pedaços da rede com mais ligações por dentro do que entre
+    si.
+  </p>
+  {% endif %}
+  <p>
+    Mesmo assim, o Spectral divide a rede no K pedido. Com K = 2, os grupos dele coincidem bastante com os do
+    K-Means; com K maior, bem menos (veja a concordância na <a class="on-page" href="/projeto2/comparacao">comparação dos algoritmos</a>).
+    Quando métodos tão diferentes, um pela distância ao centro e outro pela rede de vizinhos, chegam a grupos
+    parecidos, os perfis encontrados são mais confiáveis, mesmo sem uma separação forte.
+  </p>
+</section>
+
+<p><a class="on-page" href="/projeto2/algoritmo/espectral">← Voltar ao Spectral</a></p>
+{% endblock %}

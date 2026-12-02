@@ -1,0 +1,5 @@
+<nav class="algo-tabs" aria-label="Teoria dos algoritmos">
+  {% for key, item in algorithms.items() %}
+  <a href="/projeto2/teoria/{{ key }}" {% if key == algo %}aria-current="page"{% endif %}>Teoria · {{ item.name }}</a>
+  {% endfor %}
+</nav>

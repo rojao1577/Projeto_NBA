@@ -9,6 +9,8 @@
   <li><a href="/projeto2/algoritmo/{{ key }}">{% if key == "kmeans" %}Parte 1{% else %}Parte 2{% endif %} · {{ item.name }}</a></li>
   {% endfor %}
   <li><a href="/projeto2/comparacao">Parte 2 · Comparação dos algoritmos</a></li>
-  <li><a href="/projeto2/teoria/kmeans">Teoria do K-Means</a></li>
+  {% for key, item in algorithms.items() %}
+  <li><a href="/projeto2/teoria/{{ key }}">Teoria · {{ item.name }}</a></li>
+  {% endfor %}
 </ul>
 {% endblock %}

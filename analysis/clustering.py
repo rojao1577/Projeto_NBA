@@ -1,9 +1,14 @@
+import warnings
+
 import numpy as np
 import pandas as pd
+from scipy.cluster.hierarchy import linkage as scipy_linkage
+from scipy.sparse.csgraph import connected_components, laplacian
 from sklearn.cluster import DBSCAN, AgglomerativeClustering, KMeans, SpectralClustering
 from sklearn.metrics import adjusted_rand_score, calinski_harabasz_score, davies_bouldin_score, silhouette_score
+from sklearn.exceptions import ConvergenceWarning
 from sklearn.mixture import GaussianMixture
-from sklearn.neighbors import NearestNeighbors
+from sklearn.neighbors import NearestNeighbors, kneighbors_graph
 
 from analysis.charts import VARIABLE_NAMES
 
@@ -242,3 +247,66 @@ def init_variation(Xs, k):
 
 def distances_to_centroids(Xs, centroids, game):
     return np.sqrt(((centroids - Xs.loc[game]) ** 2).sum(axis=1))
+
+
+def merge_history(Xs):
+    Z = scipy_linkage(Xs, method=LINKAGE)
+    n = len(Xs)
+    return pd.DataFrame({
+        "a": Z[:, 0].astype(int), "b": Z[:, 1].astype(int), "altura": Z[:, 2],
+        "tamanho": Z[:, 3].astype(int), "grupos": n - 1 - np.arange(len(Z)),
+    })
+
+
+def biggest_jump(merges, last=10):
+    rows = merges.tail(last)
+    i = rows["altura"].diff().idxmax()
+    return {"k": int(rows.loc[i, "grupos"]) + 1, "altura": rows.loc[i, "altura"], "anterior": rows.loc[i - 1, "altura"]}
+
+
+def dbscan_roles(Xs, eps):
+    model = DBSCAN(eps=eps, min_samples=MIN_SAMPLES).fit(Xs)
+    neighbors = NearestNeighbors().fit(Xs).radius_neighbors(Xs, radius=eps, return_distance=False)
+    core = np.zeros(len(Xs), dtype=bool)
+    core[model.core_sample_indices_] = True
+    roles = np.where(core, "central", np.where(model.labels_ == NOISE, "ruído", "borda"))
+    return pd.DataFrame({"vizinhos": [len(n) for n in neighbors], "papel": roles, "cluster": model.labels_},
+                        index=Xs.index)
+
+
+def gmm_model(Xs, k):
+    return GaussianMixture(n_components=k, covariance_type=COVARIANCE_TYPE, n_init=N_INIT,
+                           random_state=RANDOM_STATE).fit(Xs)
+
+
+def gmm_parameters(k, d):
+    return k * d + k + (k - 1)
+
+
+def em_history(Xs, k, seed):
+    model = GaussianMixture(n_components=k, covariance_type=COVARIANCE_TYPE, max_iter=1, warm_start=True,
+                            init_params="random_from_data", random_state=seed)
+    history = []
+    with warnings.catch_warnings():
+        warnings.simplefilter("ignore", ConvergenceWarning)
+        for _ in range(MAX_ITER):
+            model.fit(Xs)
+            history.append(model.score(Xs) * len(Xs))
+            if model.converged_:
+                break
+    return {"history": history, "weights": model.weights_, "variances": model.covariances_}
+
+
+def spectral_graph(Xs, n_values=10):
+    A = kneighbors_graph(Xs, N_NEIGHBORS, include_self=True)
+    W = 0.5 * (A + A.T)
+    values = np.linalg.eigvalsh(laplacian(W, normed=True).toarray())[:n_values]
+    gaps = np.diff(values)
+    return {
+        "edges": int(((W > 0).sum() - len(Xs)) // 2),
+        "degrees": np.asarray((W > 0).sum(axis=1)).ravel() - 1,
+        "components": connected_components(W)[0],
+        "values": values,
+        "gaps": gaps,
+        "suggested": int(np.argmax(gaps)) + 1,
+    }

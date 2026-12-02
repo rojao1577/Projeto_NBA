@@ -1,0 +1,163 @@
+{% extends "base.html" %}
+
+{% block title %}Teoria do DBSCAN{% endblock %}
+
+{% block head %}
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+{% endblock %}
+
+{% block content %}
+{% include "projeto2/teoria_abas.html" %}
+
+<h1>Teoria · DBSCAN</h1>
+<p class="lead">
+  Como o DBSCAN encontra grupos pela densidade, com exemplos tirados das {{ rows }} partidas do recorte
+  {{ scope_name }}. Os resultados completos e o gráfico de k-distância estão na
+  <a class="on-page" href="/projeto2/algoritmo/dbscan">página do DBSCAN</a>.
+</p>
+
+<section class="card">
+  <span class="card-label">Ideia geral</span>
+  <h2>Clusters são regiões densas</h2>
+  <p>
+    O DBSCAN (<em>Density-Based Spatial Clustering of Applications with Noise</em>) não procura centros nem
+    divide os dados em K partes. Ele procura <strong>regiões com muitas partidas próximas</strong>, separadas por
+    regiões quase vazias. Cada região densa vira um cluster, e as partidas isoladas, fora de qualquer região densa,
+    ficam como <strong>ruído</strong>.
+  </p>
+  <p>
+    Por isso o número de clusters não é escolhido: ele é consequência de dois parâmetros, o raio \(\varepsilon\)
+    (<code>eps</code>) e o mínimo de vizinhos \(\text{minPts}\) (<code>min_samples</code> = {{ min_samples }}).
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">Conceito 1</span>
+  <h2>ε-vizinhança</h2>
+  <p>A vizinhança de uma partida \(x\) são todas as partidas a no máximo \(\varepsilon\) de distância dela:</p>
+  \[ N_\varepsilon(x) = \{\, y : \lVert x - y \rVert \le \varepsilon \,\} \]
+  <p>
+    A distância é a euclidiana nas 7 variáveis padronizadas, e a própria partida \(x\) conta (está a distância 0
+    de si mesma). Com \(\varepsilon\) = {{ number(eps) }}, uma partida típica do recorte tem
+    {{ number(summary[0].mediana) }} partidas na vizinhança (mediana).
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">Conceito 2</span>
+  <h2>Ponto central, de borda e ruído</h2>
+  <p>Cada partida recebe um de três papéis:</p>
+  <ul>
+    <li>
+      <strong>Central</strong> (<em>core</em>): tem pelo menos \(\text{minPts}\) partidas na vizinhança,
+      \(|N_\varepsilon(x)| \ge \text{minPts}\). Está no meio de uma região densa.
+    </li>
+    <li>
+      <strong>Borda</strong> (<em>border</em>): não é central, mas está na vizinhança de alguma partida central.
+      Fica na beirada de uma região densa.
+    </li>
+    <li>
+      <strong>Ruído</strong> (<em>noise</em>, rótulo −1): não é central e não está perto de nenhuma central.
+    </li>
+  </ul>
+  <p>Um exemplo de cada, com \(\varepsilon\) = {{ number(eps) }} e \(\text{minPts}\) = {{ min_samples }}:</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Papel</th><th>Partida</th><th class="num">Partidas na vizinhança</th><th>Por quê</th></tr></thead>
+      <tbody>
+        {% for row in examples %}
+        <tr>
+          <td>{{ row.papel | capitalize }}</td>
+          <td>{{ row.jogo }}</td>
+          <td class="num">{{ row.vizinhos }}</td>
+          <td>
+            {% if row.papel == "central" %}{{ row.vizinhos }} ≥ {{ min_samples }}: a partida com a vizinhança mais cheia do recorte.
+            {% elif row.papel == "borda" %}{{ row.vizinhos }} &lt; {{ min_samples }}, mas uma das vizinhas é central.
+            {% else %}{{ row.vizinhos }} &lt; {{ min_samples }} e nenhuma vizinha é central: a partida mais isolada do recorte.{% endif %}
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">A contagem de vizinhos inclui a própria partida.</p>
+</section>
+
+<section class="card">
+  <span class="card-label">Conceito 3</span>
+  <h2>Como as regiões viram clusters</h2>
+  <p>
+    Uma partida \(y\) é <strong>alcançável por densidade</strong> a partir de uma central \(x\) quando existe uma
+    corrente de partidas centrais \(x = p_1, p_2, \dots, p_m\), cada uma na vizinhança da anterior, com \(y\) na
+    vizinhança da última. Um cluster é o conjunto de todas as partidas alcançáveis umas pelas outras. O algoritmo:
+  </p>
+  <ol>
+    <li>Conta os vizinhos de cada partida e marca as centrais.</li>
+    <li>Pega uma central ainda sem cluster e abre um cluster novo com ela.</li>
+    <li>Coloca no cluster todos os vizinhos dela; para cada vizinho que também é central, faz o mesmo com os vizinhos
+      dele, até a corrente parar.</li>
+    <li>Volta ao passo 2 até não sobrar central sem cluster. O que não entrou em nenhum cluster é ruído.</li>
+  </ol>
+  <p>Os três valores de \(\varepsilon\) testados no recorte:</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>eps</th>
+          {% for role in roles %}<th class="num">{{ role | capitalize }}</th>{% endfor %}
+          <th class="num">Clusters</th><th class="num">Vizinhos (mediana)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in summary %}
+        <tr>
+          <td>{{ number(row.eps) }}</td>
+          {% for role in roles %}<td class="num">{{ row.papeis[role] }}</td>{% endfor %}
+          <td class="num">{{ row.clusters }}</td>
+          <td class="num">{{ number(row.mediana) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">
+    Aumentar o eps aumenta a vizinhança de todas as partidas: mais delas viram centrais, e o ruído diminui.
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">Conceito 4</span>
+  <h2>Vantagens e limitações</h2>
+  <p>
+    <strong>Vantagens:</strong> não precisa de K; encontra clusters de qualquer formato (alongados, curvos), porque
+    segue a corrente de vizinhos em vez de medir a distância a um centro; e separa as partidas atípicas como ruído
+    em vez de forçá-las num cluster.
+  </p>
+  <p>
+    <strong>Limitações:</strong> um único \(\varepsilon\) vale para o espaço inteiro, então regiões com densidades
+    diferentes não são bem tratadas; o resultado muda bastante com \(\varepsilon\), que precisa ser escolhido com o
+    gráfico de k-distância; e, como em todo método de distância, as variáveis precisam estar padronizadas. Com
+    muitas variáveis, as distâncias ficam parecidas entre si e as regiões densas ficam mais difíceis de achar.
+  </p>
+</section>
+
+<section class="card interpretation">
+  <span class="card-label">(b) Interpretação</span>
+  <h2>O que isso significa para estes dados</h2>
+  <p>
+    Em todos os valores de \(\varepsilon\) testados, o DBSCAN encontra {% if summary | map(attribute="clusters") | max == 1 %}<strong>um
+    cluster só</strong>{% else %}no máximo {{ summary | map(attribute="clusters") | max }} clusters{% endif %}. As
+    partidas centrais formam uma corrente contínua: de qualquer partida central dá para chegar a qualquer outra
+    pulando entre vizinhas. Não existe uma faixa vazia separando, por exemplo, jogos ofensivos de jogos defensivos.
+  </p>
+  <p>
+    Isso explica o silhouette baixo dos outros 4 algoritmos: eles são obrigados a dividir as partidas em K grupos,
+    então cortam essa nuvem contínua em pedaços. O DBSCAN não é obrigado a cortar, e mostra que não há onde cortar
+    naturalmente. A utilidade dele aqui é outra: as partidas marcadas como ruído são os jogos mais atípicos
+    <em>dentro do recorte</em>. No Projeto 1, comparadas com a liga inteira, nenhuma partida de CLE ou NYK foi
+    marcada como outlier; aqui elas são só as mais afastadas do jogo típico dos dois times.
+  </p>
+</section>
+
+<p><a class="on-page" href="/projeto2/algoritmo/dbscan">← Voltar ao DBSCAN</a></p>
+{% endblock %}

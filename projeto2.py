@@ -1,11 +1,13 @@
+import numpy as np
 from flask import Blueprint, abort, redirect, render_template, request, url_for
 
 from analysis import cluster_charts as cc
 from analysis.charts import VARIABLE_NAMES
 from analysis.clustering import (ALGORITHMS, COMPARISON_EPS, COVARIANCE_TYPE, EPS_VALUES, INIT, K_VALUES, MIN_SAMPLES,
-                                 N_INIT, NOISE, TIE_MARGIN, agreement, distances_to_centroids, gmm_criteria,
+                                 N_INIT, N_NEIGHBORS, NOISE, TIE_MARGIN, agreement, biggest_jump, dbscan_roles,
+                                 distances_to_centroids, em_history, gmm_criteria, gmm_model, gmm_parameters,
                                  highlights, init_variation, k_distances, labels_at, linkage_comparison, lloyd_history,
-                                 name_clusters, profile, recommend, uses_k)
+                                 merge_history, name_clusters, profile, recommend, spectral_graph, uses_k)
 from analysis.features import game_matrix, scale
 from analysis.formatting import number
 from config import GROUP_TEAMS, VARIABLES
@@ -23,6 +25,9 @@ SCOPE_NAMES = {
 THEORY_SCOPE = "ambos"
 THEORY_K = 4
 CONVERGENCE_SEEDS = [0, 1, 2]
+THEORY_EPS = EPS_VALUES[0]
+ROLES = ["central", "borda", "ruído"]
+DEGENERATE_GAMES = 3
 
 
 def to_html(figures):
@@ -146,30 +151,118 @@ def create_blueprint(df):
             option_label=cc.option_label, charts=charts, number=number,
         )
 
-    @bp.route("/teoria/kmeans")
-    def teoria_kmeans():
+    def game_text(game):
+        row = df.loc[game]
+        return f"{row.confronto} ({row.data_jogo:%d/%m/%Y})"
+
+    def cluster_names(algo):
         Xs = scaled[THEORY_SCOPE]
+        labels = results[algo][THEORY_SCOPE][THEORY_K]["labels"]
+        return labels, name_clusters(Xs, labels, highlights(Xs, labels))
+
+    def kmeans_theory(Xs):
         result = results["kmeans"][THEORY_SCOPE][THEORY_K]
-        labels = result["labels"]
-        names = name_clusters(Xs, labels, highlights(Xs, labels))
+        labels, names = cluster_names("kmeans")
         game = Xs.index[0]
-        distances = distances_to_centroids(Xs, result["centroids"], game)
         variation = init_variation(Xs, THEORY_K)
         histories = {seed: lloyd_history(Xs, THEORY_K, seed) for seed in CONVERGENCE_SEEDS}
-
-        charts = to_html({
-            "convergence": cc.convergence_lines(histories),
-            "init": cc.init_strip(variation, result["inertia"]),
-        })
-
-        return render_template(
-            "projeto2/teoria_kmeans.html",
-            scope_name=SCOPE_NAMES[THEORY_SCOPE], k=THEORY_K, rows=len(Xs), n_init=N_INIT, init=INIT,
-            variable_names=VARIABLE_NAMES, colors=cc.CLUSTER_COLORS, names=names,
-            game=df.loc[game], z=Xs.loc[game], centroids=result["centroids"], distances=distances,
+        context = dict(
+            n_init=N_INIT, init=INIT, names=names, game=df.loc[game], z=Xs.loc[game],
+            centroids=result["centroids"], distances=distances_to_centroids(Xs, result["centroids"], game),
             assigned=int(labels.loc[game]), histories=histories,
-            variation=variation.groupby("init")["inercia"].agg(["min", "max", "mean"]),
-            best_inertia=result["inertia"], charts=charts, number=number,
+            variation=variation.groupby("init")["inercia"].agg(["min", "max", "mean"]), best_inertia=result["inertia"],
+        )
+        figures = {
+            "convergence": cc.convergence_lines(
+                histories, "Convergência do K-Means: inércia a cada iteração (início aleatório, 3 sementes)",
+                "Inércia", "Iteração (atribuição + recálculo)", "Inércia / WCSS (soma das distâncias² em z)"),
+            "init": cc.init_strip(variation, result["inertia"]),
+        }
+        return context, figures
+
+    def hierarquico_theory(Xs):
+        merges = merge_history(Xs)
+        n = len(Xs)
+
+        def member(i):
+            return game_text(Xs.index[i]) if i < n else f"grupo do passo {i - n + 1}"
+
+        first = [
+            {"passo": i + 1, "a": member(row.a), "b": member(row.b), "altura": row.altura, "tamanho": row.tamanho}
+            for i, row in enumerate(merges.head(3).itertuples())
+        ]
+        jump = biggest_jump(merges)
+        silhouettes = results["hierarquico"][THEORY_SCOPE]
+        best_k = max(silhouettes, key=lambda k: silhouettes[k]["silhouette"])
+        context = dict(merges=merges, first=first, last=merges.tail(6), jump=jump, silhouettes=silhouettes,
+                       best_k=best_k)
+        return context, {"heights": cc.merge_heights(merges, jump)}
+
+    def dbscan_theory(Xs):
+        tables = {eps: dbscan_roles(Xs, eps) for eps in EPS_VALUES}
+        summary = [
+            {"eps": eps, "papeis": table["papel"].value_counts().reindex(ROLES, fill_value=0),
+             "clusters": table.loc[table["cluster"] != NOISE, "cluster"].nunique(),
+             "mediana": table["vizinhos"].median()}
+            for eps, table in tables.items()
+        ]
+        roles = tables[THEORY_EPS]
+        examples = []
+        for role in ROLES:
+            rows = roles[roles["papel"] == role]
+            game = rows["vizinhos"].idxmin() if role == "ruído" else rows["vizinhos"].idxmax()
+            examples.append({"papel": role, "jogo": game_text(game), "vizinhos": rows.loc[game, "vizinhos"]})
+        context = dict(eps=THEORY_EPS, min_samples=MIN_SAMPLES, summary=summary, examples=examples, roles=ROLES)
+        return context, {}
+
+    def gmm_theory(Xs):
+        model = gmm_model(Xs, THEORY_K)
+        labels, names = cluster_names("gmm")
+        proba = model.predict_proba(Xs)
+        uncertain = Xs.index[proba.max(axis=1).argmin()]
+        runs = {seed: em_history(Xs, THEORY_K, seed) for seed in CONVERGENCE_SEEDS}
+        n, d = Xs.shape
+        context = dict(
+            covariance=COVARIANCE_TYPE, n_init=N_INIT, names=names, weights=model.weights_,
+            variances=model.covariances_, sizes=labels.value_counts().sort_index(),
+            uncertain=game_text(uncertain), uncertain_proba=proba[Xs.index.get_loc(uncertain)],
+            loglik=model.score(Xs) * n, n_params=gmm_parameters(THEORY_K, d), d=d,
+            bic=model.bic(Xs), aic=model.aic(Xs), runs=runs, degenerate=DEGENERATE_GAMES, ln_n=np.log(n),
+            collapsed=[seed for seed, run in runs.items() if run["weights"].min() * n < DEGENERATE_GAMES],
+        )
+        figures = {
+            "em": cc.convergence_lines(
+                {seed: run["history"] for seed, run in runs.items()},
+                "Convergência do EM: log-verossimilhança a cada iteração (início aleatório, 3 sementes)",
+                "Log-verossimilhança", "Iteração (passo E + passo M)", "Log-verossimilhança (maior = melhor)",
+                dtick=None),
+        }
+        return context, figures
+
+    def espectral_theory(Xs):
+        graph = spectral_graph(Xs)
+        context = dict(graph=graph, n_neighbors=N_NEIGHBORS)
+        return context, {"eigen": cc.eigenvalue_bars(graph)}
+
+    theories = {
+        "kmeans": kmeans_theory,
+        "hierarquico": hierarquico_theory,
+        "dbscan": dbscan_theory,
+        "gmm": gmm_theory,
+        "espectral": espectral_theory,
+    }
+
+    @bp.route("/teoria/<algo>")
+    def teoria(algo):
+        if algo not in theories:
+            abort(404)
+        Xs = scaled[THEORY_SCOPE]
+        context, figures = theories[algo](Xs)
+        return render_template(
+            f"projeto2/teoria_{algo}.html",
+            algo=algo, algorithms=ALGORITHMS, scope_name=SCOPE_NAMES[THEORY_SCOPE], k=THEORY_K, rows=len(Xs),
+            variable_names=VARIABLE_NAMES, colors=cc.CLUSTER_COLORS, charts=to_html(figures), number=number,
+            **context,
         )
 
     return bp

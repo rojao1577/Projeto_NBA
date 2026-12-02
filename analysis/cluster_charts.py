@@ -317,18 +317,18 @@ def gmm_criteria_chart(table, chosen):
     return fig
 
 
-def convergence_lines(histories):
+def convergence_lines(histories, title, metric, x_title, y_title, dtick=1):
     fig = go.Figure()
     for i, (seed, history) in enumerate(histories.items()):
         fig.add_trace(go.Scatter(
             x=list(range(1, len(history) + 1)), y=history, mode="lines+markers", name=f"Semente {seed}",
             line=dict(color=CLUSTER_COLORS[i % len(CLUSTER_COLORS)], width=2), marker=dict(size=7),
-            hovertemplate=f"Semente {seed}<br>Iteração %{{x}}<br>Inércia: %{{y:.2f}}<extra></extra>",
+            hovertemplate=f"Semente {seed}<br>Iteração %{{x}}<br>{metric}: %{{y:.2f}}<extra></extra>",
         ))
     fig.update_layout(
-        title="Convergência do K-Means: inércia a cada iteração (início aleatório, 3 sementes)",
-        xaxis=dict(title="Iteração (atribuição + recálculo)", dtick=1),
-        yaxis_title="Inércia / WCSS (soma das distâncias² em z)",
+        title=title,
+        xaxis=dict(title=x_title, dtick=dtick),
+        yaxis_title=y_title,
         height=480, legend=_legend(-0.25), **LAYOUT,
     )
     return fig
@@ -390,5 +390,45 @@ def agreement_heatmap(matrix, k):
         xaxis_title="Algoritmo",
         yaxis=dict(title="Algoritmo", autorange="reversed"),
         height=500, **LAYOUT,
+    )
+    return fig
+
+
+def merge_heights(merges, jump, last=10):
+    rows = merges.tail(last)
+    groups = rows["grupos"] + 1
+    biggest = jump["k"]
+    fig = go.Figure(go.Bar(
+        x=[f"{g} → {g - 1}" for g in groups], y=rows["altura"],
+        marker=dict(color=[CLUSTER_COLORS[1] if g == biggest else "#b6d5f8" for g in groups], cornerradius=4),
+        text=[number(h) for h in rows["altura"]], textposition="outside",
+        hovertemplate="De %{x} grupos<br>Altura da junção: %{y:.2f}<extra></extra>", showlegend=False,
+    ))
+    fig.update_layout(
+        title=f"Altura das últimas {last} junções (destaque: o maior salto, de {biggest} para {biggest - 1} grupos)",
+        xaxis_title="Número de grupos antes → depois da junção",
+        yaxis=dict(title="Altura da junção (em z)", range=[0, rows["altura"].max() * 1.15]),
+        height=460, **LAYOUT,
+    )
+    return fig
+
+
+def eigenvalue_bars(graph):
+    values = graph["values"]
+    suggested = graph["suggested"]
+    fig = go.Figure(go.Scatter(
+        x=list(range(1, len(values) + 1)), y=values, mode="lines+markers+text",
+        line=dict(color=CLUSTER_COLORS[0], width=2), marker=dict(size=9),
+        text=[number(v) for v in values], textposition="top left",
+        hovertemplate="Autovalor λ%{x}<br>%{y:.3f}<extra></extra>", showlegend=False,
+    ))
+    fig.add_vrect(x0=suggested, x1=suggested + 1, fillcolor=CLUSTER_COLORS[1], opacity=0.12, line_width=0,
+                  annotation_text=f"maior salto: entre λ{suggested} e λ{suggested + 1}",
+                  annotation_position="top left")
+    fig.update_layout(
+        title=f"Os {len(values)} menores autovalores do Laplaciano normalizado (o maior salto sugere K = {suggested})",
+        xaxis=dict(title="Posição do autovalor (do menor para o maior)", dtick=1),
+        yaxis=dict(title="Autovalor (0 a 2)", range=[-0.03, values.max() * 1.2]),
+        height=460, **LAYOUT,
     )
     return fig

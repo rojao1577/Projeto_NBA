@@ -16,10 +16,8 @@
   Agrupamento das partidas pelas 7 variáveis padronizadas (z-score). Escolha o recorte,
   {% if spec.option == "K" %}o número de clusters K{% else %}o raio da vizinhança (eps){% endif %}
   e a variável do boxplot e do histograma.
-  {% if algo == "kmeans" %}
-  A <a class="on-page" href="/projeto2/teoria/kmeans">teoria do K-Means</a> explica centroide, distância,
-  convergência e inicialização.
-  {% endif %}
+  A <a class="on-page" href="/projeto2/teoria/{{ algo }}">teoria do {{ spec.name }}</a> explica a matemática do
+  algoritmo com exemplos destas partidas.
 </p>
 
 <section class="card">

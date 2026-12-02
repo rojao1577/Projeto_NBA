@@ -1,0 +1,189 @@
+{% extends "base.html" %}
+
+{% block title %}Teoria do Hierárquico{% endblock %}
+
+{% block head %}
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+{% endblock %}
+
+{% block content %}
+{% include "projeto2/teoria_abas.html" %}
+
+<h1>Teoria · Agrupamento hierárquico</h1>
+<p class="lead">
+  Como o agrupamento hierárquico aglomerativo monta a árvore de partidas, com exemplos tirados das {{ rows }}
+  partidas do recorte {{ scope_name }}. Os resultados completos e o dendrograma estão na
+  <a class="on-page" href="/projeto2/algoritmo/hierarquico">página do Hierárquico</a>.
+</p>
+
+<section class="card">
+  <span class="card-label">Ideia geral</span>
+  <h2>De baixo para cima</h2>
+  <p>
+    O algoritmo começa com cada partida sozinha, ou seja, \(n\) = {{ rows }} grupos de uma partida cada. A cada
+    passo, ele junta os <strong>dois grupos mais parecidos</strong> num só. Depois de \(n - 1\) = {{ rows - 1 }}
+    junções, todas as partidas estão num único grupo. O registro dessas junções forma uma árvore, o
+    <strong>dendrograma</strong>.
+  </p>
+  <p>
+    Para obter K clusters, basta cortar a árvore na altura em que ela tem K galhos. Diferente do K-Means, não há
+    centroides iniciais nem sorteio: com os mesmos dados, o resultado é sempre o mesmo, e por isso o algoritmo não
+    tem <code>random_state</code>. E a árvore é montada uma vez só: trocar o K só muda a altura do corte.
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">Conceito 1</span>
+  <h2>Distância entre grupos: a ligação (linkage)</h2>
+  <p>
+    A distância entre duas partidas é a euclidiana nas 7 variáveis padronizadas, a mesma do K-Means. Mas, depois
+    da primeira junção, o algoritmo precisa comparar <em>grupos</em> de partidas. A regra para isso é a
+    <strong>ligação</strong>. Para dois grupos \(A\) e \(B\):
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Ligação</th><th>Fórmula</th><th>O que mede</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><code>single</code></td>
+          <td>\( d(A, B) = \min_{a \in A,\, b \in B} \lVert a - b \rVert \)</td>
+          <td>O par de partidas mais próximo entre os dois grupos.</td>
+        </tr>
+        <tr>
+          <td><code>complete</code></td>
+          <td>\( d(A, B) = \max_{a \in A,\, b \in B} \lVert a - b \rVert \)</td>
+          <td>O par de partidas mais distante entre os dois grupos.</td>
+        </tr>
+        <tr>
+          <td><code>average</code></td>
+          <td>\( d(A, B) = \frac{1}{|A|\,|B|} \sum_{a \in A} \sum_{b \in B} \lVert a - b \rVert \)</td>
+          <td>A média de todas as distâncias entre os dois grupos.</td>
+        </tr>
+        <tr>
+          <td><code>ward</code> (usada)</td>
+          <td>\( \Delta(A, B) = \frac{|A|\,|B|}{|A| + |B|} \lVert \mu_A - \mu_B \rVert^2 \)</td>
+          <td>Quanto a soma dos quadrados dentro dos grupos aumenta se \(A\) e \(B\) forem unidos.</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+  <p>
+    \(|A|\) é o número de partidas do grupo e \(\mu_A\) é a média delas (o centroide). O Ward junta, a cada passo,
+    os dois grupos cuja união <strong>menos aumenta</strong> a função de custo do K-Means:
+  </p>
+  \[ J = \sum_{k} \sum_{x_i \in C_k} \lVert x_i - \mu_k \rVert^2 \]
+  <p>
+    Por isso o Ward forma grupos compactos e de tamanhos parecidos, como o K-Means. A diferença é que o K-Means
+    otimiza \(J\) de uma vez para um K fixo, enquanto o Ward toma decisões gulosas, uma junção por vez, e nunca
+    desfaz uma junção já feita.
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">Conceito 2</span>
+  <h2>O algoritmo, passo a passo</h2>
+  <ol>
+    <li><strong>Início:</strong> cada uma das {{ rows }} partidas é um grupo.</li>
+    <li><strong>Busca:</strong> calcula a ligação entre todos os pares de grupos e encontra o par mais próximo.</li>
+    <li><strong>Junção:</strong> une os dois grupos e registra a altura da junção.</li>
+    <li><strong>Repetição:</strong> volta ao passo 2 até sobrar um grupo só.</li>
+  </ol>
+  <p>As 3 primeiras junções nas partidas do recorte:</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Passo</th><th>Grupo 1</th><th>Grupo 2</th><th class="num">Altura</th><th class="num">Partidas no novo grupo</th></tr>
+      </thead>
+      <tbody>
+        {% for row in first %}
+        <tr>
+          <td>{{ row.passo }}</td>
+          <td>{{ row.a }}</td>
+          <td>{{ row.b }}</td>
+          <td class="num">{{ number(row.altura) }}</td>
+          <td class="num">{{ row.tamanho }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p>
+    A altura desenhada no dendrograma é \(\sqrt{2\,\Delta}\). Quando os dois grupos são partidas sozinhas
+    (\(|A| = |B| = 1\)), \(\Delta = \frac{1}{2} \lVert a - b \rVert^2\), e a altura vira exatamente a distância
+    euclidiana entre as duas. No passo 1, as partidas {{ first[0].a }} e {{ first[0].b }} são as duas mais
+    parecidas entre todas as {{ rows }}: estão a {{ number(first[0].altura) }} de distância em z.
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">Conceito 3</span>
+  <h2>Onde cortar a árvore</h2>
+  <p>
+    As junções do fim são as que unem grupos grandes e diferentes, por isso ficam cada vez mais altas. Um salto
+    grande entre duas junções seguidas indica que a próxima união junta grupos bem separados; cortar logo abaixo
+    desse salto dá um K natural para os dados.
+  </p>
+  <div class="chart">{{ charts.heights | safe }}</div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Junção</th><th class="num">Altura</th><th class="num">Partidas no novo grupo</th></tr></thead>
+      <tbody>
+        {% for row in last.itertuples() %}
+        <tr>
+          <td>de {{ row.grupos + 1 }} para {{ row.grupos }} grupo{% if row.grupos > 1 %}s{% endif %}</td>
+          <td class="num">{{ number(row.altura) }}</td>
+          <td class="num">{{ row.tamanho }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p>
+    O maior salto acontece na junção de {{ jump.k }} para {{ jump.k - 1 }} grupo{% if jump.k - 1 > 1 %}s{% endif %}:
+    a altura passa de {{ number(jump.anterior) }} para {{ number(jump.altura) }}. Pela árvore, o corte natural é em
+    <strong>K = {{ jump.k }}</strong>.
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">Conceito 4</span>
+  <h2>Custo e limitações</h2>
+  <p>
+    O algoritmo guarda a distância entre todos os pares de partidas, \(\frac{n(n-1)}{2}\) =
+    {{ "{:,}".format((rows * (rows - 1)) // 2) | replace(",", ".") }} valores aqui, e repete a busca a cada junção. Com centenas de partidas isso é
+    instantâneo; com centenas de milhares, a memória e o tempo crescem com \(n^2\) e o método fica inviável.
+  </p>
+  <p>
+    Como nenhuma junção é desfeita, um erro no começo (duas partidas parecidas por acaso) se propaga até o topo da
+    árvore. As outras ligações têm problemas próprios: a <code>single</code> encadeia partidas vizinhas e cria um
+    grupo enorme mais algumas partidas soltas; a <code>complete</code> é sensível a partidas extremas. A
+    comparação das ligações nestes dados está na <a class="on-page" href="/projeto2/algoritmo/hierarquico">página
+    do Hierárquico</a>.
+  </p>
+</section>
+
+<section class="card interpretation">
+  <span class="card-label">(b) Interpretação</span>
+  <h2>O que isso significa para estes dados</h2>
+  <p>
+    A árvore aponta para K = {{ jump.k }}.
+    {% if jump.k == best_k %}
+    É o mesmo K de maior silhouette no Hierárquico ({{ number(silhouettes[best_k].silhouette) }}): os dois critérios
+    concordam.
+    {% else %}
+    Pelo silhouette, o melhor K no Hierárquico é {{ best_k }} ({{ number(silhouettes[best_k].silhouette) }}): os dois
+    critérios discordam, mais um sinal de que não há um número natural de grupos.
+    {% endif %} As junções de baixo acontecem a menos de
+    1 desvio padrão de distância: há muitas partidas quase iguais entre si. Já os grupos grandes só se juntam em
+    alturas bem maiores, mas de forma gradual, sem um degrau nítido antes da última junção. Isso combina com o
+    silhouette baixo de todos os algoritmos: as partidas se dividem em duas metades (de maior e de menor produção),
+    sem tipos de jogo bem separados dentro delas.
+  </p>
+  <p>
+    A vantagem do Hierárquico para o relatório é mostrar a <strong>estrutura inteira</strong> de uma vez: em vez de
+    rodar o algoritmo para cada K, o dendrograma mostra como os clusters de K = 4 se juntam nos de K = 3 e K = 2.
+  </p>
+</section>
+
+<p><a class="on-page" href="/projeto2/algoritmo/hierarquico">← Voltar ao Hierárquico</a></p>
+{% endblock %}
