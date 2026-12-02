@@ -1,7 +1,7 @@
 import numpy as np
 import pandas as pd
 from sklearn.cluster import DBSCAN, AgglomerativeClustering, KMeans, SpectralClustering
-from sklearn.metrics import davies_bouldin_score, silhouette_score
+from sklearn.metrics import adjusted_rand_score, calinski_harabasz_score, davies_bouldin_score, silhouette_score
 from sklearn.mixture import GaussianMixture
 from sklearn.neighbors import NearestNeighbors
 
@@ -21,6 +21,8 @@ GMM_COMPONENTS = range(1, 7)
 AFFINITY = "nearest_neighbors"
 N_NEIGHBORS = 10
 NOISE = -1
+COMPARISON_EPS = EPS_VALUES[-1]
+TIE_MARGIN = 0.02
 
 HIGHLIGHTS = {
     "pontos": "Maior pontuação",
@@ -42,20 +44,22 @@ def scores(Xs, labels):
         "n_noise": int((~valid).sum()),
         "silhouette": None,
         "davies_bouldin": None,
+        "calinski_harabasz": None,
     }
     if clusters > 1:
         result["silhouette"] = silhouette_score(Xs[valid], labels[valid])
         result["davies_bouldin"] = davies_bouldin_score(Xs[valid], labels[valid])
+        result["calinski_harabasz"] = calinski_harabasz_score(Xs[valid], labels[valid])
     return result
 
 
-def as_series(Xs, values):
-    return pd.Series(values, index=Xs.index, name="cluster")
+def fit(model, Xs):
+    return scores(Xs, pd.Series(model.fit_predict(Xs), index=Xs.index, name="cluster"))
 
 
 def run_kmeans(Xs, k):
     model = KMeans(n_clusters=k, init=INIT, n_init=N_INIT, random_state=RANDOM_STATE)
-    result = scores(Xs, as_series(Xs, model.fit_predict(Xs)))
+    result = fit(model, Xs)
     result.update({
         "centroids": pd.DataFrame(model.cluster_centers_, columns=Xs.columns),
         "inertia": model.inertia_,
@@ -67,21 +71,21 @@ def run_kmeans(Xs, k):
 
 def run_hierarchical(Xs, k, linkage=LINKAGE):
     model = AgglomerativeClustering(n_clusters=k, linkage=linkage)
-    result = scores(Xs, as_series(Xs, model.fit_predict(Xs)))
+    result = fit(model, Xs)
     result["params"] = {"n_clusters": k, "linkage": linkage, "metric": "euclidean"}
     return result
 
 
 def run_dbscan(Xs, eps):
     model = DBSCAN(eps=eps, min_samples=MIN_SAMPLES)
-    result = scores(Xs, as_series(Xs, model.fit_predict(Xs)))
+    result = fit(model, Xs)
     result["params"] = {"eps": eps, "min_samples": MIN_SAMPLES, "metric": "euclidean"}
     return result
 
 
 def run_gmm(Xs, k):
     model = GaussianMixture(n_components=k, covariance_type=COVARIANCE_TYPE, n_init=N_INIT, random_state=RANDOM_STATE)
-    result = scores(Xs, as_series(Xs, model.fit(Xs).predict(Xs)))
+    result = fit(model, Xs)
     result.update({
         "bic": model.bic(Xs),
         "aic": model.aic(Xs),
@@ -94,7 +98,7 @@ def run_gmm(Xs, k):
 
 def run_spectral(Xs, k):
     model = SpectralClustering(n_clusters=k, affinity=AFFINITY, n_neighbors=N_NEIGHBORS, random_state=RANDOM_STATE)
-    result = scores(Xs, as_series(Xs, model.fit_predict(Xs)))
+    result = fit(model, Xs)
     result["params"] = {"n_clusters": k, "affinity": AFFINITY, "n_neighbors": N_NEIGHBORS,
                         "random_state": RANDOM_STATE}
     return result
@@ -109,6 +113,43 @@ ALGORITHMS = {
     "espectral": {"name": "Spectral", "run": run_spectral, "options": K_VALUES, "option": "K",
                   "second": "davies_bouldin"},
 }
+
+
+def uses_k(algo):
+    return ALGORITHMS[algo]["option"] == "K"
+
+
+def labels_at(results, k):
+    return {algo: by_option[k if uses_k(algo) else COMPARISON_EPS]["labels"] for algo, by_option in results.items()}
+
+
+def agreement(labels):
+    names = list(labels)
+    return pd.DataFrame([[adjusted_rand_score(labels[a], labels[b]) for b in names] for a in names],
+                        index=names, columns=names)
+
+
+def mean_agreement(results, algo, option):
+    result = results[algo][option]
+    k = result["n_clusters"]
+    others = [results[a][k]["labels"] for a in results if a != algo and uses_k(a) and k in results[a]]
+    if not others:
+        return 0.0
+    return float(np.mean([adjusted_rand_score(result["labels"], labels) for labels in others]))
+
+
+def recommend(results):
+    rows = [
+        {"algo": algo, "option": option, "silhouette": r["silhouette"]}
+        for algo, by_option in results.items() for option, r in by_option.items() if r["silhouette"] is not None
+    ]
+    if not rows:
+        return []
+    top = max(row["silhouette"] for row in rows)
+    close = [row for row in rows if row["silhouette"] >= top - TIE_MARGIN]
+    for row in close:
+        row["agreement"] = mean_agreement(results, row["algo"], row["option"])
+    return sorted(close, key=lambda row: (row["agreement"], row["silhouette"]), reverse=True)
 
 
 def linkage_comparison(Xs, k):
@@ -154,10 +195,10 @@ def highlights(Xs, labels):
     return result
 
 
-def name_clusters(Xs, labels):
+def name_clusters(Xs, labels, marks):
     z = _cluster_means(Xs, labels)
     names = {cluster: [] for cluster in z.index}
-    for title, cluster in highlights(Xs, labels).items():
+    for title, cluster in marks.items():
         names[cluster].append(title)
     for cluster, titles in names.items():
         if not titles:

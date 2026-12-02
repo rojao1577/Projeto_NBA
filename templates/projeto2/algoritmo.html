@@ -8,6 +8,7 @@
   <a href="/projeto2/algoritmo/{{ key }}?escopo={{ scope }}&variavel={{ variable }}"
      {% if key == algo %}aria-current="page"{% endif %}>{{ item.name }}</a>
   {% endfor %}
+  <a href="/projeto2/comparacao?escopo={{ scope }}">Comparação</a>
 </nav>
 
 <h1>{% if algo == "kmeans" %}Parte 1{% else %}Parte 2{% endif %} · {{ spec.name }}</h1>

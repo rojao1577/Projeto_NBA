@@ -7,14 +7,15 @@ from scipy.cluster.hierarchy import dendrogram as scipy_dendrogram
 from scipy.cluster.hierarchy import linkage as scipy_linkage
 
 from analysis.charts import INK, MONTH_ABBREVIATIONS, VARIABLE_NAMES
-from analysis.clustering import EPS_VALUES, MIN_SAMPLES, NOISE, NOISE_NAME
-from analysis.features import scale
+from analysis.clustering import (ALGORITHMS, COMPARISON_EPS, EPS_VALUES, K_VALUES, LINKAGE, MIN_SAMPLES, NOISE,
+                                 NOISE_NAME, uses_k)
 from analysis.formatting import number
 from config import VARIABLES
 
 CLUSTER_COLORS = ["#257de0", "#f47230", "#00b894", "#f2a600"]
 NOISE_COLOR = "#8a8984"
 LAYOUT = dict(template="plotly_white", separators=",.")
+HEAT_SCALE = [[0, "#f4f8fd"], [1, CLUSTER_COLORS[0]]]
 
 
 def cluster_color(cluster):
@@ -43,18 +44,19 @@ def _games(df, labels):
 
 def _hover(games):
     if "data_jogo" not in games:
-        return list(games.index)
-    return [f"{d:%d/%m/%Y} · {t} × {a}" for d, t, a in zip(games["data_jogo"], games["time"], games["adversario"])]
+        return pd.Series(games.index, index=games.index)
+    texts = [f"{d:%d/%m/%Y} · {t} × {a}" for d, t, a in zip(games["data_jogo"], games["time"], games["adversario"])]
+    return pd.Series(texts, index=games.index)
 
 
 def _legend(y=-0.2):
     return dict(orientation="h", y=y, x=0, xanchor="left")
 
 
-def pca_scatter(df, labels, names):
+def pca_scatter(df, Xs, labels, names):
     games = _games(df, labels)
     pca = PCA(n_components=2)
-    points = pd.DataFrame(pca.fit_transform(scale(games[VARIABLES])), index=games.index)
+    points = pd.DataFrame(pca.fit_transform(Xs), index=Xs.index)
     ratio = pca.explained_variance_ratio_ * 100
     hover = _hover(games)
     fig = go.Figure()
@@ -64,7 +66,7 @@ def pca_scatter(df, labels, names):
         fig.add_trace(go.Scatter(
             x=p[0], y=p[1], mode="markers", name=cluster_label(cluster, names),
             marker=dict(size=9, color=cluster_color(cluster), opacity=0.85, line=dict(color="white", width=1)),
-            hovertext=[h for h, r in zip(hover, rows) if r], hoverinfo="text",
+            hovertext=list(hover[rows]), hoverinfo="text",
         ))
         if cluster == NOISE:
             continue
@@ -94,7 +96,7 @@ def scatter(df, labels, names, x="pontos", y="assistencias"):
             x=g[x], y=g[y], mode="markers", name=cluster_label(cluster, names),
             marker=dict(size=9, color=cluster_color(cluster), opacity=0.85, line=dict(color="white", width=1)),
             hovertext=[f"{h}<br>{VARIABLE_NAMES[x]}: {a}<br>{VARIABLE_NAMES[y]}: {b}"
-                       for h, a, b in zip([h for h, r in zip(hover, rows) if r], g[x], g[y])],
+                       for h, a, b in zip(hover[rows], g[x], g[y])],
             hoverinfo="text",
         ))
     fig.update_layout(
@@ -117,7 +119,7 @@ def cluster_boxplot(df, labels, names, col):
             boxmean="sd", quartilemethod="linear", boxpoints="outliers",
             marker=dict(color=cluster_color(cluster), size=8),
             line=dict(color=cluster_color(cluster), width=2),
-            text=[h for h, r in zip(hover, rows) if r],
+            text=list(hover[rows]),
             hovertemplate="%{text}<br>%{y}<extra>" + short_label(cluster) + "</extra>",
         ))
     fig.update_layout(
@@ -130,9 +132,8 @@ def cluster_boxplot(df, labels, names, col):
     return fig
 
 
-def radar(df, labels, names):
-    games = _games(df, labels)
-    z = scale(games[VARIABLES]).groupby(labels).mean()
+def radar(Xs, labels, names):
+    z = Xs.groupby(labels).mean()
     theta = [VARIABLE_NAMES[c] for c in VARIABLES] + [VARIABLE_NAMES[VARIABLES[0]]]
     fig = go.Figure()
     for cluster in _clusters(labels):
@@ -230,12 +231,11 @@ def _metric_text(value):
     return number(value) if isinstance(value, float) else str(value)
 
 
-def k_comparison(results, option="K", second="inertia"):
+def k_comparison(results, best, option="K", second="inertia"):
     values = list(results)
     silhouettes = [results[v]["silhouette"] for v in values]
     seconds = [results[v][second] for v in values]
     valid = [s for s in silhouettes if s is not None]
-    best = values[silhouettes.index(max(valid))] if valid else None
     labels = [option_label(option, v) for v in values]
     second_title, second_axis = SECOND_METRICS[second]
     fig = make_subplots(rows=1, cols=2, horizontal_spacing=0.12,
@@ -261,8 +261,8 @@ def k_comparison(results, option="K", second="inertia"):
     return fig
 
 
-def dendrogram(Xs, k, linkage="ward"):
-    Z = scipy_linkage(Xs, method=linkage)
+def dendrogram(Xs, k):
+    Z = scipy_linkage(Xs, method=LINKAGE)
     tree = scipy_dendrogram(Z, no_plot=True)
     cut = (Z[-k, 2] + Z[-(k - 1), 2]) / 2
     fig = go.Figure()
@@ -272,7 +272,7 @@ def dendrogram(Xs, k, linkage="ward"):
     fig.add_hline(y=cut, line=dict(color=CLUSTER_COLORS[1], dash="dash", width=2),
                   annotation_text=f"corte para K = {k} (altura {number(cut)})", annotation_position="top right")
     fig.update_layout(
-        title=f"Dendrograma (ligação {linkage}): cada junção une os dois grupos mais parecidos",
+        title=f"Dendrograma (ligação {LINKAGE}): cada junção une os dois grupos mais parecidos",
         xaxis=dict(title=f"Partidas ({len(Xs)}, na ordem da árvore)", showticklabels=False),
         yaxis_title="Distância da junção (em z)",
         height=520, **LAYOUT,
@@ -352,5 +352,43 @@ def init_strip(table, reference):
         xaxis_title="Inércia / WCSS (menor = melhor)",
         yaxis_title="Inicialização",
         height=420, showlegend=False, **LAYOUT,
+    )
+    return fig
+
+
+def silhouette_heatmap(results, best):
+    algos = [a for a in results if uses_k(a)]
+    z = [[results[a][k]["silhouette"] for k in K_VALUES] for a in algos]
+    text = [[_metric_text(v) + (" ★" if (a, k) == best else "") for k, v in zip(K_VALUES, row)]
+            for a, row in zip(algos, z)]
+    fig = go.Figure(go.Heatmap(
+        z=z, x=[option_label("K", k) for k in K_VALUES], y=[ALGORITHMS[a]["name"] for a in algos],
+        colorscale=HEAT_SCALE, zmin=0, colorbar=dict(title="Silhouette"),
+        text=text, texttemplate="%{text}", textfont=dict(size=14),
+        hovertemplate="%{y}, %{x}<br>Silhouette: %{text}<extra></extra>",
+    ))
+    fig.update_layout(
+        title="Silhouette Score por algoritmo e K (mais escuro = grupos mais separados; ★ = recomendado)",
+        xaxis_title="Número de clusters (K)",
+        yaxis=dict(title="Algoritmo", autorange="reversed"),
+        height=420, **LAYOUT,
+    )
+    return fig
+
+
+def agreement_heatmap(matrix, k):
+    names = [ALGORITHMS[a]["name"] if uses_k(a) else f"{ALGORITHMS[a]['name']} (eps = {number(COMPARISON_EPS)})"
+             for a in matrix.index]
+    fig = go.Figure(go.Heatmap(
+        z=matrix.values, x=names, y=names,
+        colorscale=HEAT_SCALE, zmin=0, zmax=1, colorbar=dict(title="ARI"),
+        text=[[number(v) for v in row] for row in matrix.values], texttemplate="%{text}", textfont=dict(size=14),
+        hovertemplate="%{y} × %{x}<br>ARI: %{text}<extra></extra>",
+    ))
+    fig.update_layout(
+        title=f"Concordância entre os algoritmos com K = {k} (Adjusted Rand Index; 1 = mesmos grupos)",
+        xaxis_title="Algoritmo",
+        yaxis=dict(title="Algoritmo", autorange="reversed"),
+        height=500, **LAYOUT,
     )
     return fig

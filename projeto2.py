@@ -2,9 +2,10 @@ from flask import Blueprint, abort, redirect, render_template, request, url_for
 
 from analysis import cluster_charts as cc
 from analysis.charts import VARIABLE_NAMES
-from analysis.clustering import (ALGORITHMS, COVARIANCE_TYPE, EPS_VALUES, INIT, K_VALUES, LINKAGE, MIN_SAMPLES, N_INIT,
-                                 NOISE, distances_to_centroids, gmm_criteria, highlights, init_variation, k_distances,
-                                 linkage_comparison, lloyd_history, name_clusters, profile)
+from analysis.clustering import (ALGORITHMS, COMPARISON_EPS, COVARIANCE_TYPE, EPS_VALUES, INIT, K_VALUES, MIN_SAMPLES,
+                                 N_INIT, NOISE, TIE_MARGIN, agreement, distances_to_centroids, gmm_criteria,
+                                 highlights, init_variation, k_distances, labels_at, linkage_comparison, lloyd_history,
+                                 name_clusters, profile, recommend, uses_k)
 from analysis.features import game_matrix, scale
 from analysis.formatting import number
 from config import GROUP_TEAMS, VARIABLES
@@ -31,6 +32,11 @@ def to_html(figures):
     }
 
 
+def chosen_scope():
+    scope = request.args.get("escopo")
+    return scope if scope in SCOPES else "ambos"
+
+
 def create_blueprint(df):
     bp = Blueprint("projeto2", __name__, url_prefix="/projeto2")
 
@@ -45,7 +51,7 @@ def create_blueprint(df):
     def extra_figures(algo, scope, option):
         Xs = scaled[scope]
         if algo == "hierarquico":
-            return {"dendrogram": cc.dendrogram(Xs, option, LINKAGE)}
+            return {"dendrogram": cc.dendrogram(Xs, option)}
         if algo == "dbscan":
             return {"k_distance": cc.k_distance(k_distances(Xs))}
         if algo == "gmm":
@@ -68,9 +74,7 @@ def create_blueprint(df):
         if algo not in ALGORITHMS:
             abort(404)
         spec = ALGORITHMS[algo]
-        scope = request.args.get("escopo")
-        if scope not in SCOPES:
-            scope = "ambos"
+        scope = chosen_scope()
         value = request.args.get("opcao", type=float)
         option = next((o for o in spec["options"] if o == value), spec["options"][-1])
         variable = request.args.get("variavel")
@@ -81,7 +85,8 @@ def create_blueprint(df):
         by_option = results[algo][scope]
         result = by_option[option]
         labels = result["labels"]
-        names = name_clusters(Xs, labels)
+        marks = highlights(Xs, labels)
+        names = name_clusters(Xs, labels, marks)
         valid = [o for o in spec["options"] if by_option[o]["silhouette"] is not None]
         best = max(valid, key=lambda o: by_option[o]["silhouette"]) if valid else None
 
@@ -93,14 +98,14 @@ def create_blueprint(df):
 
         charts = to_html({
             **extra_figures(algo, scope, option),
-            "pca": cc.pca_scatter(df, labels, names),
+            "pca": cc.pca_scatter(df, Xs, labels, names),
             "scatter": cc.scatter(df, labels, names),
             "box": cc.cluster_boxplot(df, labels, names, variable),
-            "radar": cc.radar(df, labels, names),
+            "radar": cc.radar(Xs, labels, names),
             "hist": cc.cluster_histogram(df, labels, names, variable),
             "season": cc.season_line(df, labels, names),
             "counts": cc.cluster_counts(labels, names),
-            "k": cc.k_comparison(by_option, spec["option"], spec["second"]),
+            "k": cc.k_comparison(by_option, best, spec["option"], spec["second"]),
         })
 
         return render_template(
@@ -109,11 +114,36 @@ def create_blueprint(df):
             scopes=SCOPE_NAMES, scope=scope, option=option, variable=variable,
             option_label=cc.option_label, variable_names=VARIABLE_NAMES,
             color=cc.cluster_color, short=cc.short_label, noise=NOISE,
-            result=result, names=names, marks=highlights(Xs, labels),
+            result=result, names=names, marks=marks,
             profile=profile(matrices[scope], labels), games=games_by_cluster,
             all_results=by_option, best=best, charts=charts, number=number,
             linkages=linkage_comparison(Xs, option) if algo == "hierarquico" else None,
             eps_values=EPS_VALUES, min_samples=MIN_SAMPLES, n_variables=len(VARIABLES),
+        )
+
+    @bp.route("/comparacao")
+    def comparacao():
+        scope = chosen_scope()
+        by_algo = {algo: results[algo][scope] for algo in ALGORITHMS}
+        ranking = recommend(by_algo)
+        choice = ranking[0] if ranking else None
+        default_k = choice["option"] if choice and uses_k(choice["algo"]) else K_VALUES[0]
+        k = request.args.get("k", type=int)
+        if k not in K_VALUES:
+            k = default_k
+        matrix = agreement(labels_at(by_algo, k))
+
+        charts = to_html({
+            "silhouette": cc.silhouette_heatmap(by_algo, (choice["algo"], choice["option"]) if choice else None),
+            "agreement": cc.agreement_heatmap(matrix, k),
+        })
+
+        return render_template(
+            "projeto2/comparacao.html",
+            algorithms=ALGORITHMS, scopes=SCOPE_NAMES, scope=scope, k=k, k_values=K_VALUES,
+            by_algo=by_algo, ranking=ranking, choice=choice, matrix=matrix, uses_k=uses_k,
+            comparison_eps=COMPARISON_EPS, tie_margin=TIE_MARGIN,
+            option_label=cc.option_label, charts=charts, number=number,
         )
 
     @bp.route("/teoria/kmeans")
@@ -121,7 +151,7 @@ def create_blueprint(df):
         Xs = scaled[THEORY_SCOPE]
         result = results["kmeans"][THEORY_SCOPE][THEORY_K]
         labels = result["labels"]
-        names = name_clusters(Xs, labels)
+        names = name_clusters(Xs, labels, highlights(Xs, labels))
         game = Xs.index[0]
         distances = distances_to_centroids(Xs, result["centroids"], game)
         variation = init_variation(Xs, THEORY_K)

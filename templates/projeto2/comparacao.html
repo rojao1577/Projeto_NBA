@@ -1,0 +1,170 @@
+{% extends "base.html" %}
+
+{% block title %}Comparação dos algoritmos{% endblock %}
+
+{% block content %}
+<nav class="algo-tabs" aria-label="Algoritmos">
+  {% for key, item in algorithms.items() %}
+  <a href="/projeto2/algoritmo/{{ key }}?escopo={{ scope }}">{{ item.name }}</a>
+  {% endfor %}
+  <a href="/projeto2/comparacao?escopo={{ scope }}" aria-current="page">Comparação</a>
+</nav>
+
+<h1>Parte 2 · Comparação dos 5 algoritmos</h1>
+<p class="lead">
+  Os 5 algoritmos rodaram sobre as mesmas partidas e as mesmas 7 variáveis padronizadas (z-score). Esta página
+  junta as métricas de todos para decidir qual agrupamento usar. Escolha o recorte e o K da matriz de concordância.
+</p>
+
+<section class="card">
+  <form class="filters" method="get" action="/projeto2/comparacao">
+    <label>Recorte
+      <select name="escopo">
+        {% for key, name in scopes.items() %}
+        <option value="{{ key }}" {% if key == scope %}selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>K da concordância (ARI)
+      <select name="k">
+        {% for value in k_values %}
+        <option value="{{ value }}" {% if value == k %}selected{% endif %}>{{ option_label("K", value) }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit">Ver</button>
+  </form>
+</section>
+
+<section class="card">
+  <span class="card-label">(a) Resultados</span>
+  <h2>Métricas de todos os algoritmos — {{ scopes[scope] }}</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Algoritmo</th><th>Parâmetro</th><th class="num">Clusters</th><th class="num">Ruído</th>
+          <th class="num">Silhouette</th><th class="num">Davies-Bouldin</th><th class="num">Calinski-Harabasz</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for algo, by_option in by_algo.items() %}
+        {% for value, r in by_option.items() %}
+        <tr>
+          <td>
+            <a class="on-page" href="/projeto2/algoritmo/{{ algo }}?escopo={{ scope }}&opcao={{ value }}">{{ algorithms[algo].name }}</a>
+            {% if choice and choice.algo == algo and choice.option == value %} <strong>(recomendado)</strong>{% endif %}
+          </td>
+          <td>{{ option_label(algorithms[algo].option, value) }}</td>
+          <td class="num">{{ r.n_clusters }}</td>
+          <td class="num">{{ r.n_noise }}</td>
+          <td class="num">{{ number(r.silhouette) if r.silhouette is not none else "não definido" }}</td>
+          <td class="num">{{ number(r.davies_bouldin) if r.davies_bouldin is not none else "não definido" }}</td>
+          <td class="num">{{ number(r.calinski_harabasz) if r.calinski_harabasz is not none else "não definido" }}</td>
+        </tr>
+        {% endfor %}
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">
+    Silhouette (−1 a 1, maior = melhor): compara a distância de cada partida ao próprio cluster com a distância ao
+    cluster vizinho. Davies-Bouldin (menor = melhor): espalhamento interno de cada cluster dividido pela distância
+    ao cluster mais parecido. Calinski-Harabasz (maior = melhor): variância entre clusters dividida pela variância
+    dentro deles, corrigida pelo número de clusters. As três métricas só existem com pelo menos 2 clusters e são
+    calculadas sem as partidas de ruído.
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">(a) Resultados</span>
+  <h2>Heatmap do Silhouette Score</h2>
+  <div class="chart">{{ charts.silhouette | safe }}</div>
+  <p class="table-note">
+    O DBSCAN fica fora do heatmap porque não recebe K: ele recebe o raio eps e descobre sozinho quantos clusters
+    existem. Os resultados dele estão na tabela acima.
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">(a) Resultados</span>
+  <h2>Concordância entre os algoritmos (Adjusted Rand Index)</h2>
+  <div class="chart">{{ charts.agreement | safe }}</div>
+  <p class="table-note">
+    O Adjusted Rand Index (ARI) conta, entre todos os pares de partidas, quantos os dois algoritmos tratam do mesmo
+    jeito (juntos nos dois ou separados nos dois), e desconta o acordo que apareceria por acaso. ARI = 1 quer dizer
+    os mesmos grupos (os números dos clusters não importam); ARI perto de 0 quer dizer acordo de acaso. O DBSCAN
+    entra com eps = {{ number(comparison_eps) }}, o valor que deixa menos partidas como ruído; as partidas de ruído
+    contam como um grupo à parte.
+  </p>
+</section>
+
+<section class="card interpretation">
+  <span class="card-label">(b) Interpretação</span>
+  <h2>Recomendação final</h2>
+  {% if not choice %}
+  <p>
+    No recorte {{ scopes[scope] }}, nenhum algoritmo formou pelo menos 2 clusters, então não há silhouette para
+    comparar.
+  </p>
+  {% else %}
+  {% set best = by_algo[choice.algo][choice.option] %}
+  <p>
+    Critério: primeiro o maior silhouette. Quando outras configurações ficam a menos de {{ number(tie_margin) }}
+    do maior valor, a diferença é pequena demais para decidir sozinha, e o desempate vai para a configuração que
+    mais concorda com os outros algoritmos (maior ARI médio com o mesmo número de clusters). Um agrupamento que
+    vários métodos diferentes reproduzem é mais confiável do que um que só um método encontra.
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Candidato</th><th class="num">Silhouette</th><th class="num">ARI médio com os outros</th></tr>
+      </thead>
+      <tbody>
+        {% for row in ranking %}
+        <tr>
+          <td>{{ algorithms[row.algo].name }}, {{ option_label(algorithms[row.algo].option, row.option) }}{% if loop.first %} <strong>(recomendado)</strong>{% endif %}</td>
+          <td class="num">{{ number(row.silhouette) }}</td>
+          <td class="num">{{ number(row.agreement) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Para o recorte {{ scopes[scope] }}, a recomendação é o
+    <strong>{{ algorithms[choice.algo].name }} com {{ option_label(algorithms[choice.algo].option, choice.option) }}</strong>
+    (silhouette {{ number(best.silhouette) }}).
+    {% if ranking | length > 1 %}
+    Ele ficou entre os {{ ranking | length }} candidatos empatados no silhouette e é o que mais concorda com os
+    outros algoritmos (ARI médio {{ number(choice.agreement) }}).
+    {% endif %}
+  </p>
+  <p>
+    {% if best.silhouette > 0.5 %}
+    O silhouette indica grupos bem separados: a escolha do algoritmo importa menos que a estrutura, que é clara.
+    {% elif best.silhouette > 0.25 %}
+    O silhouette indica uma estrutura fraca: há grupos, mas com bastante sobreposição entre eles.
+    {% else %}
+    Mesmo o melhor silhouette fica abaixo de 0,25, faixa em que não há estrutura forte de grupos. As partidas
+    formam uma nuvem contínua, e todos os algoritmos estão cortando essa nuvem em pedaços, não encontrando grupos
+    naturalmente separados. O DBSCAN confirma isso: ele procura regiões densas separadas por regiões vazias e, em
+    todos os valores de eps testados, encontrou uma região só.
+    {% endif %}
+  </p>
+  <p>
+    Por isso, os clusters devem ser lidos como <strong>perfis de jogo</strong> (mais ofensivo, mais rebotes, mais
+    faltas) e não como tipos de partida bem definidos. Na prática, K = 2 separa as partidas de maior e menor
+    produção; K = 3 e K = 4 descrevem mais perfis, com separação menor. A matriz de ARI mostra até que ponto esses
+    perfis são estáveis: valores altos entre dois algoritmos indicam que os dois chegaram aos mesmos grupos por
+    caminhos diferentes.
+  </p>
+  {% endif %}
+  <p class="table-note">
+    Faixas de referência de Kaufman e Rousseeuw para o silhouette: acima de 0,70 forte; 0,51 a 0,70 razoável;
+    0,26 a 0,50 fraca; até 0,25 sem estrutura substancial.
+  </p>
+</section>
+
+<p><a class="on-page" href="/projeto2/">← Voltar ao Projeto 2</a></p>
+{% endblock %}
