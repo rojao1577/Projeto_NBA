@@ -21,7 +21,7 @@
 <h3>Comparação das ligações com {{ option_label(spec.option, option) }}</h3>
 <div class="table-wrap">
   <table>
-    <thead><tr><th>Ligação</th><th class="num">Silhouette</th><th>Tamanho dos clusters (jogos)</th></tr></thead>
+    <thead><tr><th>Ligação</th><th class="num">Silhouette</th><th>Tamanho dos clusters ({{ unit.count }})</th></tr></thead>
     <tbody>
       {% for row in linkages %}
       <tr>
@@ -34,15 +34,16 @@
   </table>
 </div>
 <p class="table-note">
-  As ligações single e average costumam ter silhouette maior, mas à custa de clusters com 1 a 5 jogos: elas separam
-  as partidas mais atípicas e deixam quase todo o resto num grupo só. Isso não descreve perfis de jogo. O Ward forma
+  As ligações single e average costumam ter silhouette maior, mas à custa de clusters com 1 a 5 {{ unit.count }}:
+  elas separam {{ unit.article }} {{ unit.plural }} mais atípic{{ unit.article }} e deixam quase todo o resto num
+  grupo só. Isso não descreve perfis. O Ward forma
   grupos de tamanhos parecidos, que é o que o enunciado pede analisar.
 </p>
 
 <h3>Dendrograma</h3>
 <div class="chart">{{ charts.dendrogram | safe }}</div>
 <p class="table-note">
-  Lendo de baixo para cima: cada partida começa sozinha, e cada traço horizontal une os dois grupos mais parecidos
+  Lendo de baixo para cima: no início, cada {{ unit.one }} é um grupo, e cada traço horizontal une os dois grupos mais parecidos
   naquele momento. Quanto mais alta a junção, mais diferentes eram os grupos unidos. Cortar na linha tracejada dá os
   {{ option }} clusters desta página.
 </p>

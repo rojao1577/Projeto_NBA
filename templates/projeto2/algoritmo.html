@@ -5,23 +5,40 @@
 {% block content %}
 <nav class="algo-tabs" aria-label="Algoritmos">
   {% for key, item in algorithms.items() %}
-  <a href="/projeto2/algoritmo/{{ key }}?escopo={{ scope }}&variavel={{ variable }}"
+  <a href="{{ base }}/algoritmo/{{ key }}?{% if league %}time={{ team }}{% else %}escopo={{ scope }}{% endif %}&variavel={{ variable }}"
      {% if key == algo %}aria-current="page"{% endif %}>{{ item.name }}</a>
   {% endfor %}
-  <a href="/projeto2/comparacao?escopo={{ scope }}">Comparação</a>
+  <a href="{{ base }}/comparacao{% if not league %}?escopo={{ scope }}{% endif %}">Comparação</a>
+  {% if league %}<a href="/projeto2/liga/">Respostas</a>{% endif %}
 </nav>
 
-<h1>{% if algo == "kmeans" %}Parte 1{% else %}Parte 2{% endif %} · {{ spec.name }}</h1>
+<h1>{% if league %}Parte 3{% elif algo == "kmeans" %}Parte 1{% else %}Parte 2{% endif %} · {{ spec.name }}{% if league %} · 30 times{% endif %}</h1>
 <p class="lead">
+  {% if league %}
+  Mudança de estratégia: cada observação agora é um <strong>time</strong>, descrito pela média por jogo das 7
+  variáveis na temporada (30 linhas), padronizadas (z-score). Escolha
+  {% if spec.option == "K" %}o número de clusters K{% else %}o raio da vizinhança (eps){% endif %}, a variável do
+  boxplot e do histograma e um time para ver onde ele fica.
+  {% else %}
   Agrupamento das partidas pelas 7 variáveis padronizadas (z-score). Escolha o recorte,
   {% if spec.option == "K" %}o número de clusters K{% else %}o raio da vizinhança (eps){% endif %}
   e a variável do boxplot e do histograma.
+  {% endif %}
   A <a class="on-page" href="/projeto2/teoria/{{ algo }}">teoria do {{ spec.name }}</a> explica a matemática do
-  algoritmo com exemplos destas partidas.
+  algoritmo com exemplos das partidas de CLE e NYK; a matemática é a mesma para os times.
 </p>
 
 <section class="card">
-  <form class="filters" method="get" action="/projeto2/algoritmo/{{ algo }}">
+  <form class="filters" method="get" action="{{ base }}/algoritmo/{{ algo }}">
+    {% if league %}
+    <label>Time em destaque
+      <select name="time">
+        {% for name in teams %}
+        <option value="{{ name }}" {% if name == team %}selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    {% else %}
     <label>Recorte
       <select name="escopo">
         {% for key, name in scopes.items() %}
@@ -29,6 +46,7 @@
         {% endfor %}
       </select>
     </label>
+    {% endif %}
     <label>{% if spec.option == "K" %}Número de clusters (K){% else %}Raio da vizinhança (eps){% endif %}
       <select name="opcao">
         {% for value in spec.options %}
@@ -65,12 +83,12 @@
     </div>
     <div class="stat">
       <span class="stat-value">{{ result.labels | length }}</span>
-      <span class="stat-label">partidas{% if result.n_noise %}, {{ result.n_noise }} como ruído{% endif %}</span>
+      <span class="stat-label">{{ unit.plural }}{% if result.n_noise %}, {{ result.n_noise }} como ruído{% endif %}</span>
     </div>
   </div>
   {% include "projeto2/parametros/" ~ algo ~ ".html" %}
   <p class="table-note">
-    Antes de agrupar, cada variável é padronizada (z = (x − média) ÷ desvio padrão) com o <code>StandardScaler</code>.
+    {% if league %}Primeiro, cada time vira uma linha com a média por jogo de cada variável na temporada. {% endif %}Antes de agrupar, cada variável é padronizada (z = (x − média) ÷ desvio padrão) com o <code>StandardScaler</code>.
     Sem isso, os pontos (~115 por jogo) dominariam os tocos (~5) em qualquer distância. O <code>StandardScaler</code>
     usa o desvio populacional (n), e não o amostral (n − 1) do Projeto 1; como o fator é o mesmo em todas as
     variáveis, os clusters não mudam.
@@ -79,7 +97,7 @@
 
 <section class="card">
   <span class="card-label">(a) Resultados</span>
-  <h2>Clusters identificados — {{ scopes[scope] }}, {{ option_label(spec.option, option) }}</h2>
+  <h2>Clusters identificados — {{ scope_name }}, {{ option_label(spec.option, option) }}</h2>
   <div class="table-wrap">
     <table>
       <thead><tr><th>Critério do enunciado</th><th>Cluster</th></tr></thead>
@@ -96,7 +114,7 @@
   <p class="table-note">
     Cada critério vai para o cluster com a maior média da variável. "Equilibrado" é o cluster cujo centro fica
     mais perto da média geral (z = 0 em todas as variáveis). Com 4 clusters ou menos e 6 critérios, um cluster pode
-    acumular mais de um título.{% if result.n_noise %} As partidas de ruído não entram nessa escolha.{% endif %}
+    acumular mais de um título.{% if result.n_noise %} Quem ficou como ruído não entra nessa escolha.{% endif %}
   </p>
 
   <h3>Médias de cada cluster</h3>
@@ -104,7 +122,7 @@
     <table>
       <thead>
         <tr>
-          <th>Cluster</th><th class="num">Jogos</th>
+          <th>Cluster</th><th class="num">{{ unit.count | capitalize }}</th>
           {% for col, name in variable_names.items() %}<th class="num">{{ name }}</th>{% endfor %}
         </tr>
       </thead>
@@ -120,26 +138,31 @@
       </tbody>
     </table>
   </div>
-  <p class="table-note">Médias por jogo, em unidades originais (não padronizadas).</p>
+  <p class="table-note">Médias por jogo, em unidades originais (não padronizadas){% if league %}: média das médias dos times do cluster{% endif %}.</p>
 
-  <h3>Partidas de cada cluster</h3>
+  <h3>{{ unit.plural | capitalize }} de cada cluster</h3>
   {% for cluster, rows in games.items() %}
-  <details>
-    <summary>{{ short(cluster) }}{% if cluster != noise %} · {{ names[cluster] }}{% endif %} ({{ rows | length }} jogos)</summary>
+  <details{% if league %} open{% endif %}>
+    <summary>{{ short(cluster) }}{% if cluster != noise %} · {{ names[cluster] }}{% endif %} ({{ rows | length }} {{ unit.count }})</summary>
     <div class="table-wrap">
       <table>
         <thead>
           <tr>
-            <th>Data</th><th>Confronto</th>
+            {% if league %}<th>Time</th>{% else %}<th>Data</th><th>Confronto</th>{% endif %}
             {% for col, name in variable_names.items() %}<th class="num">{{ name }}</th>{% endfor %}
           </tr>
         </thead>
         <tbody>
           {% for game in rows %}
           <tr>
+            {% if league %}
+            <td>{% if game.time == team %}<strong>{{ game.time }}</strong>{% else %}{{ game.time }}{% endif %}</td>
+            {% for col in variable_names %}<td class="num">{{ number(game[col]) }}</td>{% endfor %}
+            {% else %}
             <td>{{ game.data_jogo.strftime("%d/%m/%Y") }}</td>
             <td>{{ game.confronto }}</td>
             {% for col in variable_names %}<td class="num">{{ game[col] | int }}</td>{% endfor %}
+            {% endif %}
           </tr>
           {% endfor %}
         </tbody>
@@ -149,13 +172,56 @@
   {% endfor %}
 </section>
 
+{% if card %}
+<section class="card">
+  <span class="card-label">(a) Resultados</span>
+  <h2>Time em destaque: {{ card.name }}</h2>
+  <p>
+    Com {{ option_label(spec.option, option) }}, o {{ card.name }} fica no
+    <span class="team-dot" style="background: {{ color(card.cluster) }}"></span><strong>{{ short(card.cluster) }}</strong>{% if card.cluster != noise %} ({{ names[card.cluster] }}){% endif %}.
+  </p>
+  <h3>Os {{ card.similar | length }} times de perfil mais parecido</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Time</th><th class="num">Distância (em z)</th><th>Cluster</th></tr></thead>
+      <tbody>
+        {% for row in card.similar %}
+        <tr>
+          <td>{{ row.time }}</td>
+          <td class="num">{{ number(row.distancia) }}</td>
+          <td><span class="team-dot" style="background: {{ color(row.cluster) }}"></span>{{ short(row.cluster) }}{% if row.cluster == card.cluster %} (o mesmo){% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">
+    Distância euclidiana entre as médias padronizadas das 7 variáveis. Os times mais parecidos nem sempre caem no
+    mesmo cluster: quando a fronteira entre dois clusters passa entre eles, o algoritmo os separa.
+  </p>
+  <h3>Cluster de {{ card.name }} mês a mês</h3>
+  <div class="table-wrap">
+    <table>
+      <thead><tr>{% for month, cluster in card.months %}<th>{{ month_name(month) }}</th>{% endfor %}</tr></thead>
+      <tbody>
+        <tr>{% for month, cluster in card.months %}<td><span class="team-dot" style="background: {{ color(cluster) }}"></span>{{ short(cluster) }}</td>{% endfor %}</tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">
+    Cada mês, as médias do time naquele mês são padronizadas com a média e o desvio da temporada e vão para o
+    cluster de centro mais próximo. É o mesmo cálculo do gráfico 5.
+  </p>
+</section>
+{% endif %}
+
 <section class="card">
   <span class="card-label">(a) Resultados</span>
   <h2>Gráficos</h2>
   <h3>1. Dispersão</h3>
   <div class="chart">{{ charts.pca | safe }}</div>
   <p class="table-note">
-    As 7 variáveis foram resumidas em 2 eixos pela análise de componentes principais (PCA), só para desenhar.
+    As 7 variáveis foram resumidas em 2 eixos pela análise de componentes principais (PCA), só para desenhar.{% if league %} Passe o mouse sobre um ponto para ver o time.{% endif %}
     O {{ spec.name }} usou as 7 variáveis.
   </p>
   <div class="chart">{{ charts.scatter | safe }}</div>
@@ -167,6 +233,16 @@
   <div class="chart">{{ charts.hist | safe }}</div>
   <h3>5. Evolução ao longo da temporada</h3>
   <div class="chart">{{ charts.season | safe }}</div>
+  {% if league %}
+  <p class="table-note">
+    Cada time tem uma linha só na temporada, então a evolução usa a <strong>média mensal</strong> de cada time:
+    as médias de um mês (de 4 a 17 jogos) são padronizadas com a média e o desvio da temporada e vão para o
+    cluster de centro mais próximo. {% if steady.share is not none %}Em {{ number(steady.share) }}% dos pares
+    time × mês, o time fica no mesmo cluster da temporada inteira{% if result.n_noise %} (sem contar os times de ruído, que
+    não têm cluster){% endif %}.{% endif %} Médias de poucos jogos oscilam mais, por isso a troca de cluster de um mês
+    para outro é comum.
+  </p>
+  {% endif %}
   <h3>6. Quantidade de jogos por cluster</h3>
   <div class="chart">{{ charts.counts | safe }}</div>
   <h3>7. Comparação entre {% for value in spec.options %}{{ option_label(spec.option, value) }}{% if not loop.last %}, {% endif %}{% endfor %}</h3>
@@ -175,7 +251,7 @@
 
 <section class="card">
   <span class="card-label">(a) Resultados</span>
-  <h2>Silhouette Score por {{ spec.option }} — {{ scopes[scope] }}</h2>
+  <h2>Silhouette Score por {{ spec.option }} — {{ scope_name }}</h2>
   <div class="table-wrap">
     <table>
       <thead>
@@ -198,11 +274,11 @@
     </table>
   </div>
   <p class="table-note">
-    Silhouette de cada partida: s = (b − a) ÷ máx(a, b), em que a é a distância média até as partidas do próprio
+    Silhouette de cada {{ unit.one }}: s = (b − a) ÷ máx(a, b), em que a é a distância média até {{ unit.article }} {{ unit.plural }} do próprio
     cluster e b é a distância média até o cluster vizinho mais próximo; o valor da tabela é a média, de −1 a 1.
     Davies-Bouldin: para cada cluster, compara o espalhamento interno com a distância ao cluster mais parecido;
-    quanto menor, mais separados os grupos. Os dois só existem com pelo menos 2 clusters e são calculados sem as
-    partidas de ruído.
+    quanto menor, mais separados os grupos. Os dois só existem com pelo menos 2 clusters e são calculados sem o
+    ruído.
   </p>
 </section>
 
@@ -211,32 +287,38 @@
   <h2>Conclusão</h2>
   {% if best is none %}
   <p>
-    No recorte {{ scopes[scope] }}, o {{ spec.name }} não encontrou dois grupos densos em nenhum dos valores de eps
+    No recorte {{ scope_name }}, o {{ spec.name }} não encontrou dois grupos densos em nenhum dos valores de eps
     testados: forma <strong>uma única região densa</strong> e deixa as partidas mais isoladas como ruído
     ({% for value, r in all_results.items() %}{{ r.n_noise }} com {{ option_label(spec.option, value) }}{% if not loop.last %}, {% endif %}{% endfor %}).
     Sem dois clusters, o silhouette não é definido.
   </p>
   <p>
-    Esse resultado confirma o que o silhouette baixo dos outros algoritmos sugere: as partidas formam uma nuvem
-    contínua, sem regiões vazias separando tipos de jogo. Os clusters dos outros algoritmos são cortes nessa nuvem.
-    O DBSCAN é útil aqui para outra coisa: as partidas de ruído são os jogos mais atípicos do recorte.
+    Esse resultado confirma o que o silhouette baixo dos outros algoritmos sugere: {{ unit.article }} {{ unit.plural }}
+    formam uma nuvem contínua, sem regiões vazias separando perfis. Os clusters dos outros algoritmos são cortes
+    nessa nuvem. O DBSCAN é útil aqui para outra coisa: o ruído mostra {{ unit.article }} {{ unit.plural }} mais
+    atípic{{ unit.article }} do recorte.
   </p>
   {% else %}
   <p>
-    No recorte {{ scopes[scope] }}, o maior silhouette é o de <strong>{{ option_label(spec.option, best) }}</strong>
+    No recorte {{ scope_name }}, o maior silhouette é o de <strong>{{ option_label(spec.option, best) }}</strong>
     ({{ number(all_results[best].silhouette) }}).
     {% if all_results[best].silhouette > 0.5 %}
     É uma estrutura razoável: as partidas formam grupos bem separados.
     {% elif all_results[best].silhouette > 0.25 %}
     É uma estrutura fraca: há grupos, mas com bastante sobreposição.
     {% else %}
-    Fica abaixo de 0,25, faixa em que não há estrutura forte de grupos: as partidas formam uma nuvem contínua e os
+    Fica abaixo de 0,25, faixa em que não há estrutura forte de grupos: {{ unit.article }} {{ unit.plural }} formam uma nuvem contínua e os
     clusters são cortes nessa nuvem, não grupos naturalmente separados.
     {% endif %}
     Pelo silhouette, a escolha é {{ option_label(spec.option, best) }}.
+    {% if all_results[best].n_noise * 2 > result.labels | length %}
+    Mas, com esse eps, {{ all_results[best].n_noise }} de {{ result.labels | length }} {{ unit.plural }} ficaram
+    como ruído. O silhouette só mede o que sobrou, então esse valor não é comparável com o dos outros algoritmos:
+    o DBSCAN está descrevendo poucos {{ unit.count }} e descartando a maioria.
+    {% endif %}
     {% if spec.option == "K" %}
-    Valores maiores de K ainda podem ser úteis para descrever perfis de jogo (ofensivo, de rebote, de faltas),
-    desde que se lembre que a separação entre eles é pequena.
+    Valores maiores de K ainda podem ser úteis para descrever perfis (ofensivo, de rebote, de faltas), desde que se
+    lembre que a separação entre eles é pequena.
     {% endif %}
   </p>
   {% endif %}
@@ -246,5 +328,5 @@
   </p>
 </section>
 
-<p><a class="on-page" href="/projeto2/">← Voltar ao Projeto 2</a></p>
+<p><a class="on-page" href="{% if league %}/projeto2/liga/{% else %}/projeto2/{% endif %}">← Voltar {% if league %}às respostas da Parte 3{% else %}ao Projeto 2{% endif %}</a></p>
 {% endblock %}

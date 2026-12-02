@@ -5,19 +5,22 @@
 {% block content %}
 <nav class="algo-tabs" aria-label="Algoritmos">
   {% for key, item in algorithms.items() %}
-  <a href="/projeto2/algoritmo/{{ key }}?escopo={{ scope }}">{{ item.name }}</a>
+  <a href="{{ base }}/algoritmo/{{ key }}{% if not league %}?escopo={{ scope }}{% endif %}">{{ item.name }}</a>
   {% endfor %}
-  <a href="/projeto2/comparacao?escopo={{ scope }}" aria-current="page">Comparação</a>
+  <a href="{{ base }}/comparacao{% if not league %}?escopo={{ scope }}{% endif %}" aria-current="page">Comparação</a>
+  {% if league %}<a href="/projeto2/liga/">Respostas</a>{% endif %}
 </nav>
 
-<h1>Parte 2 · Comparação dos 5 algoritmos</h1>
+<h1>{% if league %}Parte 3{% else %}Parte 2{% endif %} · Comparação dos 5 algoritmos{% if league %} · 30 times{% endif %}</h1>
 <p class="lead">
-  Os 5 algoritmos rodaram sobre as mesmas partidas e as mesmas 7 variáveis padronizadas (z-score). Esta página
-  junta as métricas de todos para decidir qual agrupamento usar. Escolha o recorte e o K da matriz de concordância.
+  Os 5 algoritmos rodaram sobre {{ "os mesmos times" if league else "as mesmas partidas" }} e as mesmas 7 variáveis
+  padronizadas (z-score). Esta página junta as métricas de todos para decidir qual agrupamento usar. Escolha
+  {% if not league %}o recorte e {% endif %}o K da matriz de concordância.
 </p>
 
 <section class="card">
-  <form class="filters" method="get" action="/projeto2/comparacao">
+  <form class="filters" method="get" action="{{ base }}/comparacao">
+    {% if not league %}
     <label>Recorte
       <select name="escopo">
         {% for key, name in scopes.items() %}
@@ -25,6 +28,7 @@
         {% endfor %}
       </select>
     </label>
+    {% endif %}
     <label>K da concordância (ARI)
       <select name="k">
         {% for value in k_values %}
@@ -38,7 +42,7 @@
 
 <section class="card">
   <span class="card-label">(a) Resultados</span>
-  <h2>Métricas de todos os algoritmos — {{ scopes[scope] }}</h2>
+  <h2>Métricas de todos os algoritmos — {{ scope_name }}</h2>
   <div class="table-wrap">
     <table>
       <thead>
@@ -52,7 +56,7 @@
         {% for value, r in by_option.items() %}
         <tr>
           <td>
-            <a class="on-page" href="/projeto2/algoritmo/{{ algo }}?escopo={{ scope }}&opcao={{ value }}">{{ algorithms[algo].name }}</a>
+            <a class="on-page" href="{{ base }}/algoritmo/{{ algo }}?{% if not league %}escopo={{ scope }}&{% endif %}opcao={{ value }}">{{ algorithms[algo].name }}</a>
             {% if choice and choice.algo == algo and choice.option == value %} <strong>(recomendado)</strong>{% endif %}
           </td>
           <td>{{ option_label(algorithms[algo].option, value) }}</td>
@@ -68,11 +72,11 @@
     </table>
   </div>
   <p class="table-note">
-    Silhouette (−1 a 1, maior = melhor): compara a distância de cada partida ao próprio cluster com a distância ao
+    Silhouette (−1 a 1, maior = melhor): compara a distância de cada {{ unit.one }} ao próprio cluster com a distância ao
     cluster vizinho. Davies-Bouldin (menor = melhor): espalhamento interno de cada cluster dividido pela distância
     ao cluster mais parecido. Calinski-Harabasz (maior = melhor): variância entre clusters dividida pela variância
     dentro deles, corrigida pelo número de clusters. As três métricas só existem com pelo menos 2 clusters e são
-    calculadas sem as partidas de ruído.
+    calculadas sem o ruído.
   </p>
 </section>
 
@@ -91,11 +95,11 @@
   <h2>Concordância entre os algoritmos (Adjusted Rand Index)</h2>
   <div class="chart">{{ charts.agreement | safe }}</div>
   <p class="table-note">
-    O Adjusted Rand Index (ARI) conta, entre todos os pares de partidas, quantos os dois algoritmos tratam do mesmo
+    O Adjusted Rand Index (ARI) conta, entre todos os pares de {{ unit.plural }}, quantos os dois algoritmos tratam do mesmo
     jeito (juntos nos dois ou separados nos dois), e desconta o acordo que apareceria por acaso. ARI = 1 quer dizer
     os mesmos grupos (os números dos clusters não importam); ARI perto de 0 quer dizer acordo de acaso. O DBSCAN
-    entra com eps = {{ number(comparison_eps) }}, o valor que deixa menos partidas como ruído; as partidas de ruído
-    contam como um grupo à parte.
+    entra com eps = {{ number(comparison_eps) }}, o valor que deixa menos {{ unit.plural }} como ruído; o ruído conta
+    como um grupo à parte.
   </p>
 </section>
 
@@ -104,7 +108,7 @@
   <h2>Recomendação final</h2>
   {% if not choice %}
   <p>
-    No recorte {{ scopes[scope] }}, nenhum algoritmo formou pelo menos 2 clusters, então não há silhouette para
+    No recorte {{ scope_name }}, nenhum algoritmo formou pelo menos 2 clusters, então não há silhouette para
     comparar.
   </p>
   {% else %}
@@ -132,7 +136,7 @@
     </table>
   </div>
   <p>
-    Para o recorte {{ scopes[scope] }}, a recomendação é o
+    Para o recorte {{ scope_name }}, a recomendação é o
     <strong>{{ algorithms[choice.algo].name }} com {{ option_label(algorithms[choice.algo].option, choice.option) }}</strong>
     (silhouette {{ number(best.silhouette) }}).
     {% if ranking | length > 1 %}
@@ -146,16 +150,18 @@
     {% elif best.silhouette > 0.25 %}
     O silhouette indica uma estrutura fraca: há grupos, mas com bastante sobreposição entre eles.
     {% else %}
-    Mesmo o melhor silhouette fica abaixo de 0,25, faixa em que não há estrutura forte de grupos. As partidas
-    formam uma nuvem contínua, e todos os algoritmos estão cortando essa nuvem em pedaços, não encontrando grupos
-    naturalmente separados. O DBSCAN confirma isso: ele procura regiões densas separadas por regiões vazias e, em
-    todos os valores de eps testados, encontrou uma região só.
+    Mesmo o melhor silhouette fica abaixo de 0,25, faixa em que não há estrutura forte de grupos.
+    {{ unit.article | capitalize }} {{ unit.plural }} formam uma nuvem contínua, e todos os algoritmos estão cortando
+    essa nuvem em pedaços, não encontrando grupos naturalmente separados. O DBSCAN confirma isso: ele procura
+    regiões densas separadas por regiões vazias e{% if dbscan_clusters <= 1 %}, em todos os valores de eps testados,
+    encontrou uma região só.{% else %} só formou mais de uma região com o menor eps, deixando a maioria como ruído; com os outros valores,
+    encontrou uma região só.{% endif %}
     {% endif %}
   </p>
   <p>
-    Por isso, os clusters devem ser lidos como <strong>perfis de jogo</strong> (mais ofensivo, mais rebotes, mais
-    faltas) e não como tipos de partida bem definidos. Na prática, K = 2 separa as partidas de maior e menor
-    produção; K = 3 e K = 4 descrevem mais perfis, com separação menor. A matriz de ARI mostra até que ponto esses
+    Por isso, os clusters devem ser lidos como <strong>perfis</strong> (mais ofensivo, mais rebotes, mais
+    faltas) e não como tipos de {{ unit.one }} bem definidos. Na prática, K = 2 separa {{ unit.article }}
+    {{ unit.plural }} de maior e menor produção; K = 3 e K = 4 descrevem mais perfis, com separação menor. A matriz de ARI mostra até que ponto esses
     perfis são estáveis: valores altos entre dois algoritmos indicam que os dois chegaram aos mesmos grupos por
     caminhos diferentes.
   </p>
@@ -166,5 +172,5 @@
   </p>
 </section>
 
-<p><a class="on-page" href="/projeto2/">← Voltar ao Projeto 2</a></p>
+<p><a class="on-page" href="{% if league %}/projeto2/liga/{% else %}/projeto2/{% endif %}">← Voltar {% if league %}às respostas da Parte 3{% else %}ao Projeto 2{% endif %}</a></p>
 {% endblock %}

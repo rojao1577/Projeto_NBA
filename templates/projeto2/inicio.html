@@ -12,5 +12,10 @@
   {% for key, item in algorithms.items() %}
   <li><a href="/projeto2/teoria/{{ key }}">Teoria · {{ item.name }}</a></li>
   {% endfor %}
+  <li><a href="/projeto2/liga/">Parte 3 · Os 30 times: respostas às perguntas</a></li>
+  {% for key, item in algorithms.items() %}
+  <li><a href="/projeto2/liga/algoritmo/{{ key }}">Parte 3 · {{ item.name }} nos 30 times</a></li>
+  {% endfor %}
+  <li><a href="/projeto2/liga/comparacao">Parte 3 · Comparação dos algoritmos nos 30 times</a></li>
 </ul>
 {% endblock %}

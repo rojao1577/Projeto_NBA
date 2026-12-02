@@ -9,7 +9,7 @@
       </tr>
       <tr>
         <td><code>covariance_type</code></td><td>{{ result.params.covariance_type }}</td>
-        <td>Formato que cada nuvem pode ter: <code>spherical</code> (redonda), <code>diag</code> (esticada nos eixos), <code>tied</code> (mesmo formato em todas) ou <code>full</code> (qualquer formato). O escolhido teve o menor BIC nos três recortes (gráfico abaixo). Formatos mais livres têm muito mais parâmetros, e com 74 a 149 partidas eles ajustam ruído.</td>
+        <td>Formato que cada nuvem pode ter: <code>spherical</code> (redonda), <code>diag</code> (esticada nos eixos), <code>tied</code> (mesmo formato em todas) ou <code>full</code> (qualquer formato). {% if league %}Com 30 times, o <code>full</code> tem o menor BIC a partir de K = 3 no gráfico abaixo, mas isso é um defeito, não uma qualidade: cada componente <code>full</code> tem 7 médias + 28 covariâncias = 35 parâmetros, mais do que os times que caem nele. A matriz de covariância fica quase singular, a verossimilhança dispara e o BIC desaba. Entre os formatos que dá para estimar com 30 times, o <code>spherical</code> tem o menor BIC para K = 2 a 4, e é o mesmo das Partes 1 e 2.{% else %}O escolhido teve o menor BIC nos três recortes (gráfico abaixo). Formatos mais livres têm muito mais parâmetros, e com 74 a 149 partidas eles ajustam ruído.{% endif %}</td>
       </tr>
       <tr>
         <td><code>n_init</code></td><td>{{ result.params.n_init }}</td>
@@ -23,7 +23,7 @@
   </table>
 </div>
 <p class="table-note">
-  Diferente do K-Means, o GMM dá a cada partida uma <strong>probabilidade</strong> de pertencer a cada cluster; a
+  Diferente do K-Means, o GMM dá a cada {{ unit.one }} uma <strong>probabilidade</strong> de pertencer a cada cluster; a
   página mostra o cluster mais provável. Nesta configuração, a probabilidade média do cluster atribuído é
   {{ number(result.probabilities.mean() * 100) }}%.
 </p>

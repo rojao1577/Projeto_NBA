@@ -1,0 +1,311 @@
+{% extends "base.html" %}
+
+{% block title %}Parte 3 · Os 30 times{% endblock %}
+
+{% macro strength(r) -%}
+{% if r | abs >= 0.7 %}forte{% elif r | abs >= 0.3 %}moderada{% else %}fraca{% endif %}
+{%- endmacro %}
+
+{% macro structure(s) -%}
+{% if s > 0.7 %}forte{% elif s > 0.5 %}razoável{% elif s > 0.25 %}fraca{% else %}sem estrutura substancial{% endif %}
+{%- endmacro %}
+
+{% macro team(name) -%}
+{% if name in group %}<strong>{{ name }}</strong>{% else %}{{ name }}{% endif %}
+{%- endmacro %}
+
+{% block content %}
+<nav class="algo-tabs" aria-label="Algoritmos">
+  {% for key, item in algorithms.items() %}
+  <a href="/projeto2/liga/algoritmo/{{ key }}">{{ item.name }}</a>
+  {% endfor %}
+  <a href="/projeto2/liga/comparacao">Comparação</a>
+  <a href="/projeto2/liga/" aria-current="page">Respostas</a>
+</nav>
+
+<h1>Parte 3 · Os 30 times</h1>
+<p class="lead">
+  Mudança de estratégia: nas Partes 1 e 2, cada observação era uma partida de CLE ou NYK. Aqui, cada observação é
+  um <strong>time</strong>, descrito pela média por jogo das 7 variáveis na temporada (30 linhas). As abas acima
+  repetem tudo das Partes 1 e 2 para os 30 times (os 5 algoritmos, os 7 gráficos, o silhouette e a comparação).
+  Esta página responde as 6 perguntas do enunciado com foco nos times.
+</p>
+
+<section class="card">
+  <form class="filters" method="get" action="/projeto2/liga/">
+    <label>Número de clusters do K-Means (K)
+      <select name="k">
+        {% for value in k_values %}
+        <option value="{{ value }}" {% if value == k %}selected{% endif %}>{{ option_label("K", value) }}{% if value == default_k %} (recomendado){% endif %}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit">Ver</button>
+  </form>
+  <p class="table-note">
+    As respostas usam o K-Means, recomendado na <a class="on-page" href="/projeto2/liga/comparacao">comparação dos
+    algoritmos</a> com {{ option_label("K", default_k) }} (silhouette {{ number(choice.silhouette) }}). Os outros
+    K servem para ver perfis mais detalhados. CLE e NYK aparecem em negrito.
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">(a) Resultados</span>
+  <h2>Os clusters de times com {{ option_label("K", k) }}</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Cluster</th><th>Perfil</th><th class="num">Ataque (z)</th><th class="num">Defesa (z)</th>
+          <th class="num">Vitórias (%)</th><th>Times</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for cluster, row in styles.iterrows() %}
+        <tr>
+          <td><span class="team-dot" style="background: {{ color(cluster) }}"></span>{{ short(cluster) }}
+            <span class="cell-note">{{ names[cluster] }}</span></td>
+          <td>{{ row.perfil }}</td>
+          <td class="num">{{ number(row.ataque) }}</td>
+          <td class="num">{{ number(row.defesa) }}</td>
+          <td class="num">{{ number(wins[cluster]) }}</td>
+          <td>{% for name in members[cluster] %}{{ team(name) }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">
+    Ataque = média dos z de {% for col in offense_vars %}{{ variable_names[col] | lower }}{% if not loop.last %}, {% endif %}{% endfor %}
+    no centro do cluster; defesa = média dos z de {% for col in defense_vars %}{{ variable_names[col] | lower }}{% if not loop.last %} e {% endif %}{% endfor %}.
+    Perfil: ofensivo se o ataque passa de {{ number(strong) }} e supera a defesa; defensivo se a defesa passa de
+    {{ number(strong) }}; de baixa produção se o ataque fica abaixo de −{{ number(strong) }}; equilibrado nos outros
+    casos. Vitórias = aproveitamento médio dos times do cluster, que <em>não</em> entra no agrupamento.
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">Pergunta 1</span>
+  <h2>Quais equipes possuem perfis estatísticos semelhantes?</h2>
+  <p>Os {{ pairs | length }} pares de times mais parecidos (menor distância euclidiana nas 7 variáveis padronizadas):</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Time</th><th>Time</th><th class="num">Distância (em z)</th><th>Mesmo cluster?</th></tr></thead>
+      <tbody>
+        {% for (a, b), d in pairs.items() %}
+        <tr>
+          <td>{{ team(a) }}</td><td>{{ team(b) }}</td><td class="num">{{ number(d) }}</td>
+          <td>{% if result.labels[a] == result.labels[b] %}sim ({{ short(result.labels[a]) }}){% else %}não{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <h3>(b) Interpretação</h3>
+  <div>
+    <p>
+      Times do mesmo cluster têm perfis semelhantes, e a tabela de clusters acima é a resposta
+      em grupos. Mas a semelhança é relativa: o par mais parecido da liga ({{ pairs.index[0][0] }} e
+      {{ pairs.index[0][1] }}) ainda fica a {{ number(pairs.iloc[0]) }} desvios padrão de distância, e a página de
+      cada algoritmo mostra, para qualquer time escolhido, os 3 mais parecidos com ele. CLE e NYK ficam
+      {% if group_clusters[group[0]] == group_clusters[group[1]] %}no mesmo cluster ({{ short(group_clusters[group[0]]) }}):
+      com {{ option_label("K", k) }}, os dois têm perfil parecido.{% else %}em clusters diferentes
+      ({{ short(group_clusters[group[0]]) }} e {{ short(group_clusters[group[1]]) }}).{% endif %}
+    </p>
+  </div>
+</section>
+
+<section class="card">
+  <span class="card-label">Pergunta 2</span>
+  <h2>Existem grupos de equipes ofensivamente semelhantes?</h2>
+  <p>
+    Para responder só pelo ataque, o K-Means foi rodado de novo com apenas as variáveis ofensivas
+    ({% for col in offense_vars %}{{ variable_names[col] | lower }}{% if not loop.last %}, {% endif %}{% endfor %}),
+    com o mesmo {{ option_label("K", k) }}:
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr>
+          <th>Grupo ofensivo</th>
+          {% for col in offense_vars %}<th class="num">{{ variable_names[col] }}</th>{% endfor %}
+          <th>Times</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for cluster, row in offense.means.iterrows() %}
+        <tr>
+          <td>Grupo {{ loop.index }}</td>
+          {% for col in offense_vars %}<td class="num">{{ number(row[col]) }}</td>{% endfor %}
+          <td>{% for name in offense.teams[cluster] %}{{ team(name) }}{% if not loop.last %}, {% endif %}{% endfor %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">Grupos em ordem de pontos; médias por jogo.</p>
+  <h3>(b) Interpretação</h3>
+  <div>
+    <p>
+      Só com o ataque, o silhouette é {{ number(offense.silhouette) }}
+      ({{ structure(offense.silhouette) }}), contra {{ number(result.silhouette) }} com as 7 variáveis. Os grupos
+      ofensivos são {% if offense.silhouette > result.silhouette %}mais nítidos que os grupos gerais{% else %}tão
+      pouco nítidos quanto os gerais{% endif %}: as variáveis de defesa e de faltas misturam times que atacam de
+      forma parecida. A resposta é <strong>sim</strong>, {% if offense.silhouette > 0.25 %}com estrutura fraca: há
+      grupos de ataque parecido, mas com times na fronteira entre eles{% else %}mas sem separação clara entre os
+      grupos{% endif %}.
+    </p>
+  </div>
+</section>
+
+<section class="card">
+  <span class="card-label">Pergunta 3</span>
+  <h2>Um time com muitos pontos também possui alto volume de assistências?</h2>
+  <div class="chart">{{ charts.points | safe }}</div>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Os 5 times de mais pontos</th><th class="num">Pontos</th><th class="num">Assistências</th><th class="num">Posição em assistências</th></tr></thead>
+      <tbody>
+        {% for row in top %}
+        <tr>
+          <td>{{ team(row.time) }}</td><td class="num">{{ number(row.pontos) }}</td>
+          <td class="num">{{ number(row.assistencias) }}</td><td class="num">{{ row.posicao }}º de 30</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <h3>(b) Interpretação</h3>
+  <div>
+    <p>
+      Entre os 30 times, a correlação de Pearson entre pontos e assistências é
+      r = {{ number(r_assists) }}, {{ strength(r_assists) }} e positiva: em geral, quem pontua mais também dá mais
+      assistências, mas o número de assistências explica só {{ number(r_assists ** 2 * 100) }}% (r²) da variação dos
+      pontos.
+      {% set low = top | selectattr("posicao", "gt", 10) | list %}
+      {% if low %}A tabela mostra as exceções: {% for row in low %}{{ row.time }} ({{ row.posicao }}º){% if not loop.last %}, {% endif %}{% endfor %}
+      {% if low | length > 1 %}estão{% else %}está{% endif %} entre os 5 que mais pontuam sem estar entre os 10 que
+      mais dão assistências, pontuando mais em jogadas individuais, lances livres ou rebotes ofensivos.{% endif %}
+      {% if marks["Maior pontuação"] == marks["Mais assistências"] %}No K-Means com {{ option_label("K", k) }}, os
+      critérios "maior pontuação" e "mais assistências" caem no mesmo cluster, o que confirma a tendência no nível
+      dos grupos.{% else %}No K-Means com {{ option_label("K", k) }}, os critérios "maior pontuação" e "mais
+      assistências" caem em clusters diferentes: no nível dos grupos, a ligação é mais fraca.{% endif %}
+    </p>
+  </div>
+</section>
+
+<section class="card">
+  <span class="card-label">Pergunta 4</span>
+  <h2>Quais equipes se destacam em rebotes, mas não necessariamente em pontuação?</h2>
+  <div class="chart">{{ charts.rebounds | safe }}</div>
+  {% if rebounders %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Time</th><th class="num">Rebotes</th><th class="num">z rebotes</th><th class="num">Pontos</th><th class="num">z pontos</th></tr></thead>
+      <tbody>
+        {% for row in rebounders %}
+        <tr>
+          <td>{{ team(row.time) }}</td><td class="num">{{ number(row.rebotes) }}</td><td class="num">{{ number(row.z_reb) }}</td>
+          <td class="num">{{ number(row.pontos) }}</td><td class="num">{{ number(row.z_pts) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">Critério: rebotes pelo menos {{ number(strong) }} desvio padrão acima da média da liga e pontos abaixo da média.</p>
+  {% endif %}
+  <h3>(b) Interpretação</h3>
+  <div>
+    <p>
+      {% if rebounders %}
+      {{ rebounders | length }} time{% if rebounders | length > 1 %}s{% endif %} se destaca{% if rebounders | length > 1 %}m{% endif %}
+      nos rebotes sem pontuar acima da média; {{ rebounders[0].time }} é o caso mais claro, com
+      {{ number(rebounders[0].rebotes) }} rebotes por jogo (z = {{ number(rebounders[0].z_reb) }}) e
+      {{ number(rebounders[0].pontos) }} pontos.
+      {% else %}
+      Nenhum time fica pelo menos {{ number(strong) }} desvio padrão acima da média em rebotes e abaixo dela em pontos.
+      {% endif %}
+      São exceções: entre os 30 times, rebotes e pontos têm correlação r = {{ number(r_rebounds) }}
+      ({{ strength(r_rebounds) }}), porque mais rebotes dão mais posses de bola e mais arremessos.
+      {% if marks["Mais rebotes"] == marks["Maior pontuação"] %}Por isso, no K-Means com {{ option_label("K", k) }},
+      o cluster de mais rebotes é também o de mais pontos.{% else %}Com {{ option_label("K", k) }}, porém, o K-Means
+      já separa um cluster de mais rebotes ({{ short(marks["Mais rebotes"]) }}) do de mais pontos
+      ({{ short(marks["Maior pontuação"]) }}).{% endif %}
+    </p>
+  </div>
+</section>
+
+<section class="card">
+  <span class="card-label">Pergunta 5</span>
+  <h2>É possível identificar grupos de equipes equilibradas, ofensivas, defensivas ou atípicas?</h2>
+  <p>Os perfis estão na tabela de clusters, no começo da página. Os times atípicos vêm do DBSCAN:</p>
+  {% if atypical %}
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Time atípico (ruído do DBSCAN)</th><th>Variável mais extrema</th><th class="num">z</th></tr></thead>
+      <tbody>
+        {% for row in atypical %}
+        <tr><td>{{ team(row.time) }}</td><td>{{ variable_names[row.variavel] }}</td><td class="num">{{ number(row.z) }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">
+    DBSCAN com eps = {{ number(comparison_eps) }}: os times que não têm vizinhos suficientes no raio ficam fora do
+    grupo principal.
+  </p>
+  {% endif %}
+  <h3>(b) Interpretação</h3>
+  <div>
+    <p>
+      Sim, em parte. Com {{ option_label("K", k) }}, os perfis encontrados são:
+      {% for cluster, row in styles.iterrows() %}{{ short(cluster) }} {{ row.perfil }}{% if not loop.last %}; {% endif %}{% endfor %}.
+      {% if "defensivo" not in styles.perfil.values %}Não aparece um cluster defensivo: os times de muitos roubos e
+      tocos ficam espalhados entre os clusters, e com este K eles não formam um grupo próprio.{% endif %}
+      {% if atypical %}O DBSCAN separa {{ atypical | length }} times atípicos, cada um extremo em uma variável
+      (por exemplo, {{ atypical[0].time }} em {{ variable_names[atypical[0].variavel] | lower }}, z = {{ number(atypical[0].z) }}).
+      Atípico aqui não quer dizer pior: é um perfil diferente do resto da liga.{% endif %}
+      As fronteiras entre os perfis são fracas (silhouette {{ number(result.silhouette) }}), então os rótulos
+      descrevem tendências, não categorias rígidas.
+    </p>
+  </div>
+</section>
+
+<section class="card interpretation">
+  <span class="card-label">Pergunta 6 · (b) Interpretação</span>
+  <h2>Os agrupamentos realmente fazem sentido no contexto do basquete?</h2>
+  <p>
+    <strong>Em parte.</strong> Três resultados mostram que os grupos são fracos:
+  </p>
+  <ul>
+    <li>
+      O melhor silhouette da liga é {{ number(choice.silhouette) }} ({{ structure(choice.silhouette) }}, pelas
+      faixas de Kaufman e Rousseeuw): os 30 times formam uma nuvem contínua, sem grupos naturalmente separados.
+    </li>
+    <li>
+      Com {{ option_label("K", k) }}, a concordância (ARI) entre os 4 algoritmos que recebem K vai de
+      {{ number(ari_min) }} a {{ number(ari_max) }}: algoritmos diferentes cortam a nuvem em lugares diferentes.
+    </li>
+    <li>
+      Mês a mês, os times ficam no cluster da temporada em {{ number(steady.share) }}% dos casos: o perfil de um
+      time muda ao longo do ano, e médias de poucos jogos oscilam bastante.
+    </li>
+  </ul>
+  <p>
+    Mesmo assim, os grupos têm leitura de basquete. O cluster de maior produção ofensiva tem aproveitamento médio
+    de {{ number(wins[styles.ataque.idxmax()]) }}%, contra {{ number(wins[styles.ataque.idxmin()]) }}% no de menor
+    produção, e a correlação entre pontos e vitórias nos 30 times é r = {{ number(r_wins) }} ({{ strength(r_wins) }}),
+    embora as vitórias não entrem no agrupamento.
+  </p>
+  <p>
+    O principal limite está nas variáveis: elas são <strong>totais por jogo</strong>, e não por posse de bola.
+    Times que jogam em ritmo mais rápido têm mais posses e, por isso, mais pontos, rebotes e assistências ao mesmo
+    tempo. Parte do que os clusters separam pode ser o ritmo de jogo, e não o estilo. Além disso, as 7 variáveis não têm
+    eficiência (percentuais de arremesso), erros nem pontos sofridos; por isso, "defensivo" aqui só pode significar
+    mais roubos e tocos, e não sofrer poucos pontos. Para perfis mais fiéis ao basquete, o próximo passo seria usar
+    estatísticas por 100 posses e incluir eficiência e defesa.
+  </p>
+</section>
+
+<p><a class="on-page" href="/projeto2/">← Voltar ao Projeto 2</a></p>
+{% endblock %}

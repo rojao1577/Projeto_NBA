@@ -28,6 +28,8 @@ N_NEIGHBORS = 10
 NOISE = -1
 COMPARISON_EPS = EPS_VALUES[-1]
 TIE_MARGIN = 0.02
+LEAGUE_MIN_SAMPLES = 4
+LEAGUE_N_NEIGHBORS = 5
 
 HIGHLIGHTS = {
     "pontos": "Maior pontuação",
@@ -81,10 +83,10 @@ def run_hierarchical(Xs, k, linkage=LINKAGE):
     return result
 
 
-def run_dbscan(Xs, eps):
-    model = DBSCAN(eps=eps, min_samples=MIN_SAMPLES)
+def run_dbscan(Xs, eps, min_samples=MIN_SAMPLES):
+    model = DBSCAN(eps=eps, min_samples=min_samples)
     result = fit(model, Xs)
-    result["params"] = {"eps": eps, "min_samples": MIN_SAMPLES, "metric": "euclidean"}
+    result["params"] = {"eps": eps, "min_samples": min_samples, "metric": "euclidean"}
     return result
 
 
@@ -101,10 +103,10 @@ def run_gmm(Xs, k):
     return result
 
 
-def run_spectral(Xs, k):
-    model = SpectralClustering(n_clusters=k, affinity=AFFINITY, n_neighbors=N_NEIGHBORS, random_state=RANDOM_STATE)
+def run_spectral(Xs, k, n_neighbors=N_NEIGHBORS):
+    model = SpectralClustering(n_clusters=k, affinity=AFFINITY, n_neighbors=n_neighbors, random_state=RANDOM_STATE)
     result = fit(model, Xs)
-    result["params"] = {"n_clusters": k, "affinity": AFFINITY, "n_neighbors": N_NEIGHBORS,
+    result["params"] = {"n_clusters": k, "affinity": AFFINITY, "n_neighbors": n_neighbors,
                         "random_state": RANDOM_STATE}
     return result
 
@@ -117,6 +119,11 @@ ALGORITHMS = {
     "gmm": {"name": "GMM", "run": run_gmm, "options": K_VALUES, "option": "K", "second": "bic"},
     "espectral": {"name": "Spectral", "run": run_spectral, "options": K_VALUES, "option": "K",
                   "second": "davies_bouldin"},
+}
+LEAGUE_ALGORITHMS = {
+    **ALGORITHMS,
+    "dbscan": {**ALGORITHMS["dbscan"], "run": lambda Xs, eps: run_dbscan(Xs, eps, LEAGUE_MIN_SAMPLES)},
+    "espectral": {**ALGORITHMS["espectral"], "run": lambda Xs, k: run_spectral(Xs, k, LEAGUE_N_NEIGHBORS)},
 }
 
 
@@ -166,8 +173,8 @@ def linkage_comparison(Xs, k):
     return rows
 
 
-def k_distances(Xs):
-    distances = NearestNeighbors(n_neighbors=MIN_SAMPLES).fit(Xs).kneighbors(Xs)[0][:, -1]
+def k_distances(Xs, min_samples=MIN_SAMPLES):
+    distances = NearestNeighbors(n_neighbors=min_samples).fit(Xs).kneighbors(Xs)[0][:, -1]
     return np.sort(distances)
 
 
@@ -187,13 +194,13 @@ def profile(X, labels):
     return table
 
 
-def _cluster_means(Xs, labels):
+def cluster_means(Xs, labels):
     valid = labels[labels != NOISE]
     return Xs.loc[valid.index].groupby(valid).mean()
 
 
 def highlights(Xs, labels):
-    z = _cluster_means(Xs, labels)
+    z = cluster_means(Xs, labels)
     result = {title: int(z[col].idxmax()) for col, title in HIGHLIGHTS.items()}
     distance = np.sqrt((z ** 2).sum(axis=1))
     result[BALANCED] = int(distance.idxmin())
@@ -201,7 +208,7 @@ def highlights(Xs, labels):
 
 
 def name_clusters(Xs, labels, marks):
-    z = _cluster_means(Xs, labels)
+    z = cluster_means(Xs, labels)
     names = {cluster: [] for cluster in z.index}
     for title, cluster in marks.items():
         names[cluster].append(title)

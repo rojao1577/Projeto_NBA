@@ -4,15 +4,15 @@
     <tbody>
       <tr>
         <td><code>n_clusters</code></td><td>{{ result.params.n_clusters }}</td>
-        <td>Em quantas partes o grafo de partidas é cortado. Escolhido entre 2, 3 e 4, como nos outros algoritmos.</td>
+        <td>Em quantas partes o grafo {{ unit.of }} é cortado. Escolhido entre 2, 3 e 4, como nos outros algoritmos.</td>
       </tr>
       <tr>
         <td><code>affinity</code></td><td>{{ result.params.affinity }}</td>
-        <td>Como se mede a semelhança entre duas partidas. Com <code>nearest_neighbors</code>, cada partida é ligada às suas {{ result.params.n_neighbors }} mais parecidas, formando uma rede. A alternativa <code>rbf</code> depende de um parâmetro de escala (<code>gamma</code>) sem valor natural para estes dados.</td>
+        <td>Como se mede a semelhança entre {{ unit.plural }}. Com <code>nearest_neighbors</code>, cada {{ unit.one }} se liga {% if league %}aos {{ result.params.n_neighbors }} times mais parecidos{% else %}às suas {{ result.params.n_neighbors }} partidas mais parecidas{% endif %}, formando uma rede. A alternativa <code>rbf</code> depende de um parâmetro de escala (<code>gamma</code>) sem valor natural para estes dados.</td>
       </tr>
       <tr>
         <td><code>n_neighbors</code></td><td>{{ result.params.n_neighbors }}</td>
-        <td>Poucos vizinhos deixam a rede desconectada; muitos ligam tudo com tudo. 10 é o padrão do <code>scikit-learn</code> e fica perto de √n para 74 a 149 partidas.</td>
+        <td>Poucos vizinhos deixam a rede desconectada; muitos ligam tudo com tudo. {% if league %}Com 30 times, os 10 vizinhos das Partes 1 e 2 ligariam cada time a um terço da liga. Usamos {{ result.params.n_neighbors }}, perto de √30 ≈ 5,5; a rede continua numa peça só (cada time tem de 4 a 10 vizinhos).{% else %}10 é o padrão do <code>scikit-learn</code> e fica perto de √n para 74 a 149 partidas.{% endif %}</td>
       </tr>
       <tr>
         <td><code>random_state</code></td><td>{{ result.params.random_state }}</td>
@@ -22,7 +22,7 @@
   </table>
 </div>
 <p class="table-note">
-  O Spectral monta a rede de partidas parecidas e procura os cortes que separam a rede cortando o menor número de
+  O Spectral monta a rede de {{ unit.plural }} parecid{{ unit.article }} e procura os cortes que separam a rede cortando o menor número de
   ligações fortes. Por isso consegue achar grupos de formato irregular, que o K-Means (que pressupõe grupos
   redondos) não acha.
 </p>

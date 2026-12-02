@@ -1,15 +1,19 @@
 import numpy as np
+import pandas as pd
 from flask import Blueprint, abort, redirect, render_template, request, url_for
 
 from analysis import cluster_charts as cc
 from analysis.charts import VARIABLE_NAMES
-from analysis.clustering import (ALGORITHMS, COMPARISON_EPS, COVARIANCE_TYPE, EPS_VALUES, INIT, K_VALUES, MIN_SAMPLES,
-                                 N_INIT, N_NEIGHBORS, NOISE, TIE_MARGIN, agreement, biggest_jump, dbscan_roles,
+from analysis.clustering import (ALGORITHMS, COMPARISON_EPS, COVARIANCE_TYPE, EPS_VALUES, INIT, K_VALUES,
+                                 LEAGUE_ALGORITHMS, LEAGUE_MIN_SAMPLES, LEAGUE_N_NEIGHBORS, MIN_SAMPLES, N_INIT,
+                                 N_NEIGHBORS, NOISE, TIE_MARGIN, agreement, biggest_jump, dbscan_roles,
                                  distances_to_centroids, em_history, gmm_criteria, gmm_model, gmm_parameters,
                                  highlights, init_variation, k_distances, labels_at, linkage_comparison, lloyd_history,
                                  merge_history, name_clusters, profile, recommend, spectral_graph, uses_k)
-from analysis.features import game_matrix, scale
+from analysis.features import game_matrix, scale, team_matrix
 from analysis.formatting import number
+from analysis.league import (DEFENSE, OFFENSE, STRONG, atypical, closest_pairs, monthly_clusters, monthly_means,
+                             offensive_groups, rebounders, similar_teams, stability, styles)
 from config import GROUP_TEAMS, VARIABLES
 
 SCOPES = {
@@ -22,6 +26,9 @@ SCOPE_NAMES = {
     "nyk": GROUP_TEAMS[1],
     "ambos": " + ".join(GROUP_TEAMS),
 }
+LEAGUE = "liga"
+LEAGUE_NAME = "Liga (30 times)"
+NAMES = {**SCOPE_NAMES, LEAGUE: LEAGUE_NAME}
 THEORY_SCOPE = "ambos"
 THEORY_K = 4
 CONVERGENCE_SEEDS = [0, 1, 2]
@@ -46,24 +53,142 @@ def create_blueprint(df):
     bp = Blueprint("projeto2", __name__, url_prefix="/projeto2")
 
     matrices = {scope: game_matrix(df, teams) for scope, teams in SCOPES.items()}
+    matrices[LEAGUE] = team_matrix(df)
     scaled = {scope: scale(X) for scope, X in matrices.items()}
+    specs = {scope: LEAGUE_ALGORITHMS if scope == LEAGUE else ALGORITHMS for scope in scaled}
     results = {
-        algo: {scope: {o: spec["run"](Xs, o) for o in spec["options"]} for scope, Xs in scaled.items()}
+        algo: {scope: {o: specs[scope][algo]["run"](Xs, o) for o in spec["options"]} for scope, Xs in scaled.items()}
         for algo, spec in ALGORITHMS.items()
     }
+    months = monthly_means(df)
+    teams = list(matrices[LEAGUE].index)
     criteria = {}
 
-    def extra_figures(algo, scope, option):
+    def setting(scope):
+        if scope == LEAGUE:
+            return dict(league=True, unit=cc.TEAM_UNIT, base="/projeto2/liga", table=matrices[LEAGUE],
+                        min_samples=LEAGUE_MIN_SAMPLES, n_neighbors=LEAGUE_N_NEIGHBORS)
+        return dict(league=False, unit=cc.GAME_UNIT, base="/projeto2", table=df, min_samples=MIN_SAMPLES,
+                    n_neighbors=N_NEIGHBORS)
+
+    def extra_figures(algo, scope, option, unit, min_samples):
         Xs = scaled[scope]
         if algo == "hierarquico":
-            return {"dendrogram": cc.dendrogram(Xs, option)}
+            return {"dendrogram": cc.dendrogram(Xs, option, unit)}
         if algo == "dbscan":
-            return {"k_distance": cc.k_distance(k_distances(Xs))}
+            return {"k_distance": cc.k_distance(k_distances(Xs, min_samples), EPS_VALUES, min_samples, unit)}
         if algo == "gmm":
             if scope not in criteria:
                 criteria[scope] = gmm_criteria(Xs)
             return {"gmm_criteria": cc.gmm_criteria_chart(criteria[scope], COVARIANCE_TYPE)}
         return {}
+
+    def season(scope, labels):
+        if scope != LEAGUE:
+            return df.loc[labels.index, "data_jogo"].dt.to_period("M"), labels, None
+        monthly = monthly_clusters(matrices[LEAGUE], scaled[LEAGUE], labels, months)
+        month = pd.Series(monthly.index.get_level_values("mes"), index=monthly.index)
+        return month, monthly, monthly
+
+    def cluster_rows(scope, labels):
+        if scope == LEAGUE:
+            table = matrices[LEAGUE].reset_index()
+            table.index = table["time"].to_numpy()
+            order = "time"
+        else:
+            table = df.loc[labels.index, ["data_jogo", "confronto"] + VARIABLES]
+            order = "data_jogo"
+        return {cluster: table[labels == cluster].sort_values(order).to_dict("records")
+                for cluster in sorted(labels.unique())}
+
+    def team_card(team, labels, monthly):
+        Xs = scaled[LEAGUE]
+        similar = similar_teams(Xs, team)
+        return {
+            "name": team,
+            "cluster": int(labels[team]),
+            "similar": [{"time": t, "distancia": d, "cluster": int(labels[t])} for t, d in similar.items()],
+            "months": [(p, int(c)) for p, c in monthly.loc[team].items()],
+        }
+
+    def algorithm_page(algo, scope):
+        if algo not in ALGORITHMS:
+            abort(404)
+        spec = ALGORITHMS[algo]
+        place = setting(scope)
+        unit = place["unit"]
+        value = request.args.get("opcao", type=float)
+        option = next((o for o in spec["options"] if o == value), spec["options"][-1])
+        variable = request.args.get("variavel")
+        if variable not in VARIABLES:
+            variable = VARIABLES[0]
+        team = request.args.get("time")
+        if team not in teams:
+            team = GROUP_TEAMS[0]
+
+        Xs = scaled[scope]
+        table = place["table"]
+        by_option = results[algo][scope]
+        result = by_option[option]
+        labels = result["labels"]
+        marks = highlights(Xs, labels)
+        names = name_clusters(Xs, labels, marks)
+        valid = [o for o in spec["options"] if by_option[o]["silhouette"] is not None]
+        best = max(valid, key=lambda o: by_option[o]["silhouette"]) if valid else None
+        month, month_labels, monthly = season(scope, labels)
+
+        charts = to_html({
+            **extra_figures(algo, scope, option, unit, place["min_samples"]),
+            "pca": cc.pca_scatter(table, Xs, labels, names, unit),
+            "scatter": cc.scatter(table, labels, names, unit=unit),
+            "box": cc.cluster_boxplot(table, labels, names, variable, unit),
+            "radar": cc.radar(Xs, labels, names),
+            "hist": cc.cluster_histogram(table, labels, names, variable, unit),
+            "season": cc.season_line(month, month_labels, names, unit),
+            "counts": cc.cluster_counts(labels, names, unit),
+            "k": cc.k_comparison(by_option, best, spec["option"], spec["second"], unit),
+        })
+
+        return render_template(
+            "projeto2/algoritmo.html",
+            algo=algo, algorithms=ALGORITHMS, spec=spec, **place,
+            scopes=SCOPE_NAMES, scope=scope, scope_name=NAMES[scope], option=option, variable=variable,
+            option_label=cc.option_label, variable_names=VARIABLE_NAMES,
+            color=cc.cluster_color, short=cc.short_label, noise=NOISE,
+            result=result, names=names, marks=marks,
+            profile=profile(matrices[scope], labels), games=cluster_rows(scope, labels),
+            all_results=by_option, best=best, charts=charts, number=number,
+            linkages=linkage_comparison(Xs, option) if algo == "hierarquico" else None,
+            eps_values=EPS_VALUES, n_variables=len(VARIABLES), teams=teams, team=team,
+            card=team_card(team, labels, monthly) if monthly is not None else None,
+            steady=stability(monthly, labels) if monthly is not None else None,
+            month_name=lambda p: f"{cc.MONTH_ABBREVIATIONS[p.month - 1]}/{p.year}",
+        )
+
+    def comparison_page(scope):
+        place = setting(scope)
+        by_algo = {algo: results[algo][scope] for algo in ALGORITHMS}
+        ranking = recommend(by_algo)
+        choice = ranking[0] if ranking else None
+        default_k = choice["option"] if choice and uses_k(choice["algo"]) else K_VALUES[0]
+        k = request.args.get("k", type=int)
+        if k not in K_VALUES:
+            k = default_k
+        matrix = agreement(labels_at(by_algo, k))
+        dbscan_clusters = max(r["n_clusters"] for r in by_algo["dbscan"].values())
+
+        charts = to_html({
+            "silhouette": cc.silhouette_heatmap(by_algo, (choice["algo"], choice["option"]) if choice else None),
+            "agreement": cc.agreement_heatmap(matrix, k),
+        })
+
+        return render_template(
+            "projeto2/comparacao.html",
+            algorithms=ALGORITHMS, scopes=SCOPE_NAMES, scope=scope, scope_name=NAMES[scope], k=k,
+            k_values=K_VALUES, by_algo=by_algo, ranking=ranking, choice=choice, matrix=matrix, uses_k=uses_k,
+            comparison_eps=COMPARISON_EPS, tie_margin=TIE_MARGIN, dbscan_clusters=dbscan_clusters,
+            option_label=cc.option_label, charts=charts, number=number, **place,
+        )
 
     @bp.route("/")
     def inicio():
@@ -76,78 +201,63 @@ def create_blueprint(df):
 
     @bp.route("/algoritmo/<algo>")
     def algoritmo(algo):
-        if algo not in ALGORITHMS:
-            abort(404)
-        spec = ALGORITHMS[algo]
-        scope = chosen_scope()
-        value = request.args.get("opcao", type=float)
-        option = next((o for o in spec["options"] if o == value), spec["options"][-1])
-        variable = request.args.get("variavel")
-        if variable not in VARIABLES:
-            variable = VARIABLES[0]
-
-        Xs = scaled[scope]
-        by_option = results[algo][scope]
-        result = by_option[option]
-        labels = result["labels"]
-        marks = highlights(Xs, labels)
-        names = name_clusters(Xs, labels, marks)
-        valid = [o for o in spec["options"] if by_option[o]["silhouette"] is not None]
-        best = max(valid, key=lambda o: by_option[o]["silhouette"]) if valid else None
-
-        games = df.loc[labels.index, ["data_jogo", "confronto"] + VARIABLES]
-        games_by_cluster = {
-            cluster: games[labels == cluster].sort_values("data_jogo").to_dict("records")
-            for cluster in sorted(names)
-        }
-
-        charts = to_html({
-            **extra_figures(algo, scope, option),
-            "pca": cc.pca_scatter(df, Xs, labels, names),
-            "scatter": cc.scatter(df, labels, names),
-            "box": cc.cluster_boxplot(df, labels, names, variable),
-            "radar": cc.radar(Xs, labels, names),
-            "hist": cc.cluster_histogram(df, labels, names, variable),
-            "season": cc.season_line(df, labels, names),
-            "counts": cc.cluster_counts(labels, names),
-            "k": cc.k_comparison(by_option, best, spec["option"], spec["second"]),
-        })
-
-        return render_template(
-            "projeto2/algoritmo.html",
-            algo=algo, algorithms=ALGORITHMS, spec=spec,
-            scopes=SCOPE_NAMES, scope=scope, option=option, variable=variable,
-            option_label=cc.option_label, variable_names=VARIABLE_NAMES,
-            color=cc.cluster_color, short=cc.short_label, noise=NOISE,
-            result=result, names=names, marks=marks,
-            profile=profile(matrices[scope], labels), games=games_by_cluster,
-            all_results=by_option, best=best, charts=charts, number=number,
-            linkages=linkage_comparison(Xs, option) if algo == "hierarquico" else None,
-            eps_values=EPS_VALUES, min_samples=MIN_SAMPLES, n_variables=len(VARIABLES),
-        )
+        return algorithm_page(algo, chosen_scope())
 
     @bp.route("/comparacao")
     def comparacao():
-        scope = chosen_scope()
-        by_algo = {algo: results[algo][scope] for algo in ALGORITHMS}
+        return comparison_page(chosen_scope())
+
+    @bp.route("/liga/algoritmo/<algo>")
+    def liga_algoritmo(algo):
+        return algorithm_page(algo, LEAGUE)
+
+    @bp.route("/liga/comparacao")
+    def liga_comparacao():
+        return comparison_page(LEAGUE)
+
+    @bp.route("/liga/")
+    def liga():
+        X = matrices[LEAGUE]
+        Xs = scaled[LEAGUE]
+        by_algo = {algo: results[algo][LEAGUE] for algo in ALGORITHMS}
         ranking = recommend(by_algo)
-        choice = ranking[0] if ranking else None
-        default_k = choice["option"] if choice and uses_k(choice["algo"]) else K_VALUES[0]
+        choice = ranking[0]
+        default_k = choice["option"] if uses_k(choice["algo"]) else K_VALUES[0]
         k = request.args.get("k", type=int)
         if k not in K_VALUES:
             k = default_k
+        result = results["kmeans"][LEAGUE][k]
+        labels = result["labels"]
+        marks = highlights(Xs, labels)
+        names = name_clusters(Xs, labels, marks)
+        members = {cluster: sorted(labels[labels == cluster].index) for cluster in sorted(labels.unique())}
+        noise = results["dbscan"][LEAGUE][COMPARISON_EPS]["labels"]
         matrix = agreement(labels_at(by_algo, k))
+        others = matrix.drop(index="dbscan", columns="dbscan").to_numpy()
+        pairs_ari = others[np.triu_indices_from(others, 1)]
+        monthly = monthly_clusters(X, Xs, labels, months)
+        top = X["pontos"].nlargest(5).index
+        wins = df.groupby("time")["vitoria"].mean() * 100
 
         charts = to_html({
-            "silhouette": cc.silhouette_heatmap(by_algo, (choice["algo"], choice["option"]) if choice else None),
-            "agreement": cc.agreement_heatmap(matrix, k),
+            "points": cc.scatter(X, labels, names, unit=cc.TEAM_UNIT),
+            "rebounds": cc.scatter(X, labels, names, x="rebotes", y="pontos", unit=cc.TEAM_UNIT),
         })
 
         return render_template(
-            "projeto2/comparacao.html",
-            algorithms=ALGORITHMS, scopes=SCOPE_NAMES, scope=scope, k=k, k_values=K_VALUES,
-            by_algo=by_algo, ranking=ranking, choice=choice, matrix=matrix, uses_k=uses_k,
-            comparison_eps=COMPARISON_EPS, tie_margin=TIE_MARGIN,
+            "projeto2/liga.html",
+            algorithms=ALGORITHMS, k=k, k_values=K_VALUES, default_k=default_k, choice=choice, result=result,
+            names=names, marks=marks, members=members, pairs=closest_pairs(Xs), offense=offensive_groups(X, k),
+            offense_vars=OFFENSE, defense_vars=DEFENSE, strong=STRONG,
+            r_assists=X["pontos"].corr(X["assistencias"]), r_rebounds=X["pontos"].corr(X["rebotes"]),
+            top=[{"time": t, "pontos": X.loc[t, "pontos"], "assistencias": X.loc[t, "assistencias"],
+                  "posicao": int(X["assistencias"].rank(ascending=False)[t])} for t in top],
+            rebounders=[{"time": t, "rebotes": X.loc[t, "rebotes"], "pontos": X.loc[t, "pontos"],
+                         "z_reb": z.rebotes, "z_pts": z.pontos} for t, z in rebounders(Xs).iterrows()],
+            styles=styles(Xs, labels), atypical=atypical(Xs, noise), comparison_eps=COMPARISON_EPS,
+            ari_min=pairs_ari.min(), ari_max=pairs_ari.max(), steady=stability(monthly, labels),
+            wins=wins.groupby(labels).mean(), r_wins=wins.corr(X["pontos"]), group=GROUP_TEAMS, group_clusters={t: int(labels[t]) for t in GROUP_TEAMS},
+            variable_names=VARIABLE_NAMES, color=cc.cluster_color, short=cc.short_label,
             option_label=cc.option_label, charts=charts, number=number,
         )
 
