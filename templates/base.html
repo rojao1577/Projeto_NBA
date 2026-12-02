@@ -39,7 +39,7 @@
   </main>
 
   <footer class="site-footer">
-    Projeto 1 · Laboratório de Ciência de Dados · UFAPE 2026.2 · Prof. Ryan Azevedo
+    {% if request.path.startswith("/projeto2") %}Projeto 2{% else %}Projeto 1{% endif %} · Laboratório de Ciência de Dados · UFAPE 2026.2 · Prof. Ryan Azevedo
   </footer>
 </body>
 </html>

@@ -192,8 +192,8 @@ def create_blueprint(df):
 
     @bp.route("/")
     def inicio():
-        return render_template("projeto2/inicio.html", main=GROUP_TEAMS, variables=VARIABLES, rows=len(df),
-                               algorithms=ALGORITHMS)
+        return render_template("projeto2/inicio.html", main=GROUP_TEAMS, variables=VARIABLES,
+                               rows_group=len(matrices["ambos"]), teams=len(teams), algorithms=ALGORITHMS)
 
     @bp.route("/kmeans")
     def kmeans():

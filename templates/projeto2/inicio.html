@@ -1,21 +1,93 @@
 {% extends "base.html" %}
+
 {% block title %}Projeto 2 · Clustering{% endblock %}
+
 {% block content %}
 <h1>Projeto 2 · Clustering</h1>
-<p>Agrupamento das {{ rows }} partidas com {{ variables|length }} variáveis,
-   com foco em {{ main|join(" e ") }}.</p>
-<ul>
-  {% for key, item in algorithms.items() %}
-  <li><a href="/projeto2/algoritmo/{{ key }}">{% if key == "kmeans" %}Parte 1{% else %}Parte 2{% endif %} · {{ item.name }}</a></li>
-  {% endfor %}
-  <li><a href="/projeto2/comparacao">Parte 2 · Comparação dos algoritmos</a></li>
-  {% for key, item in algorithms.items() %}
-  <li><a href="/projeto2/teoria/{{ key }}">Teoria · {{ item.name }}</a></li>
-  {% endfor %}
-  <li><a href="/projeto2/liga/">Parte 3 · Os 30 times: respostas às perguntas</a></li>
-  {% for key, item in algorithms.items() %}
-  <li><a href="/projeto2/liga/algoritmo/{{ key }}">Parte 3 · {{ item.name }} nos 30 times</a></li>
-  {% endfor %}
-  <li><a href="/projeto2/liga/comparacao">Parte 3 · Comparação dos algoritmos nos 30 times</a></li>
-</ul>
+<p class="lead">
+  O Projeto 1 descreveu os dados; o Projeto 2 procura <strong>padrões</strong> neles com algoritmos de clustering,
+  que juntam em grupos as observações parecidas sem que ninguém diga antes quais grupos existem. Todos os
+  algoritmos usam as {{ variables | length }} variáveis do enunciado (pontos, rebotes, assistências, roubos de bola,
+  tocos, faltas e cestas de 3 convertidas), padronizadas em z-score.
+</p>
+
+<section class="card">
+  <span class="card-label">Parte 1</span>
+  <h2>K-Means nas partidas de {{ main | join(" e ") }}</h2>
+  <p>
+    Cada observação é uma partida ({{ rows_group }} no total). Escolha o recorte ({{ main | join(", ") }} ou os dois
+    juntos), o K e a variável.
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Página</th><th>O que mostra</th><th>Item do enunciado</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><a href="/projeto2/algoritmo/kmeans">K-Means</a></td>
+          <td>Hiperparâmetros justificados, os 6 clusters pedidos, partidas de cada cluster, os 7 gráficos e o silhouette por K</td>
+          <td>Implementação, clusters, justificativas, gráficos e conclusão</td>
+        </tr>
+        <tr>
+          <td><a href="/projeto2/teoria/kmeans">Teoria do K-Means</a></td>
+          <td>Centroide, distância euclidiana, atribuição, recálculo, convergência, função de custo e inicialização</td>
+          <td>Teoria</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <span class="card-label">Parte 2</span>
+  <h2>Mais 4 algoritmos e a comparação</h2>
+  <p>Tudo da Parte 1, repetido para cada algoritmo, com as mesmas partidas.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Algoritmo</th><th>Resultados</th><th>Teoria</th></tr></thead>
+      <tbody>
+        {% for key, item in algorithms.items() if key != "kmeans" %}
+        <tr>
+          <td>{{ item.name }}</td>
+          <td><a href="/projeto2/algoritmo/{{ key }}">Página do {{ item.name }}</a></td>
+          <td><a href="/projeto2/teoria/{{ key }}">Teoria do {{ item.name }}</a></td>
+        </tr>
+        {% endfor %}
+        <tr>
+          <td>Os 5 juntos</td>
+          <td colspan="2"><a href="/projeto2/comparacao">Comparação para tomada de decisão</a>: métricas, heatmap do silhouette, concordância (ARI) e recomendação</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <span class="card-label">Parte 3</span>
+  <h2>Os 30 times</h2>
+  <p>
+    Mudança de estratégia: cada observação passa a ser um time, com a média por jogo das 7 variáveis
+    ({{ teams }} linhas). Tudo das Partes 1 e 2 é repetido para a liga inteira.
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Página</th><th>O que mostra</th></tr></thead>
+      <tbody>
+        <tr>
+          <td><a href="/projeto2/liga/">Respostas</a></td>
+          <td>As 6 perguntas do enunciado respondidas com foco nos times</td>
+        </tr>
+        {% for key, item in algorithms.items() %}
+        <tr>
+          <td><a href="/projeto2/liga/algoritmo/{{ key }}">{{ item.name }} nos 30 times</a></td>
+          <td>Clusters de times, os 7 gráficos, silhouette e um time em destaque</td>
+        </tr>
+        {% endfor %}
+        <tr>
+          <td><a href="/projeto2/liga/comparacao">Comparação nos 30 times</a></td>
+          <td>Métricas dos 5 algoritmos, concordância e recomendação</td>
+        </tr>
+      </tbody>
+    </table>
+  </div>
+</section>
 {% endblock %}

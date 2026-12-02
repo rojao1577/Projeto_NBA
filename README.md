@@ -1,9 +1,12 @@
 # NBA 2025-26: Cleveland Cavaliers e New York Knicks
 
-Sistema web em Flask com a análise exploratória e de qualidade de uma base de jogos da temporada regular 2025-26 da
-NBA. O foco são o **Cleveland Cavaliers** e o **New York Knicks**; os outros 28 times servem de comparação.
+Sistema web em Flask com a análise de uma base de jogos da temporada regular 2025-26 da NBA. O foco são o
+**Cleveland Cavaliers** e o **New York Knicks**; os outros 28 times servem de comparação.
 
-Projeto 1 · Laboratório de Ciência de Dados · UFAPE 2026.2 · Prof. Ryan Azevedo
+- **Projeto 1:** análise exploratória e de qualidade dos dados.
+- **Projeto 2:** descoberta de padrões com 5 algoritmos de clustering (em `/projeto2/`).
+
+Laboratório de Ciência de Dados · UFAPE 2026.2 · Prof. Ryan Azevedo
 
 **Site publicado:** <https://projeto-nba.onrender.com>
 
@@ -28,10 +31,12 @@ python3 -m venv .venv
 ```
 
 Depois de instalado, o site sobe com **um único comando** (`python app.py`, dentro do ambiente) e fica em
-<http://127.0.0.1:5000>. A primeira carga leva alguns segundos: os 7 métodos de detecção de outliers são calculados uma
-vez quando o site inicia.
+<http://127.0.0.1:5000>. A primeira carga leva cerca de 10 segundos: os 7 métodos de detecção de outliers e os 5
+algoritmos de clustering são calculados uma vez quando o site inicia.
 
 ## Seções do site
+
+### Projeto 1
 
 | Endereço | Conteúdo |
 |---|---|
@@ -47,7 +52,21 @@ vez quando o site inicia.
 | `/sintese` | Conclusões sobre o CLE e o NYK |
 | `/time/<sigla>` | Resumo de cada time em relação à liga (ex.: `/time/CLE`) |
 
-Nas páginas com seletores, escolha o time e/ou a variável e clique em “Ver”.
+### Projeto 2
+
+| Endereço | Conteúdo | Parte do enunciado |
+|---|---|---|
+| `/projeto2/` | Mapa das três partes | |
+| `/projeto2/algoritmo/kmeans` | K-Means nas partidas: clusters, os 7 gráficos, silhouette por K | Parte 1 |
+| `/projeto2/teoria/kmeans` | Teoria do K-Means com exemplos das partidas | Parte 1 |
+| `/projeto2/algoritmo/<algo>` | Hierárquico, DBSCAN, GMM e Spectral (`hierarquico`, `dbscan`, `gmm`, `espectral`) | Parte 2 |
+| `/projeto2/teoria/<algo>` | Teoria e matemática de cada algoritmo | Parte 2 |
+| `/projeto2/comparacao` | Comparação dos 5 algoritmos e recomendação | Parte 2 |
+| `/projeto2/liga/` | Respostas às 6 perguntas do enunciado com os 30 times | Parte 3 |
+| `/projeto2/liga/algoritmo/<algo>` | Os 5 algoritmos com os 30 times | Parte 3 |
+| `/projeto2/liga/comparacao` | Comparação dos 5 algoritmos com os 30 times | Parte 3 |
+
+Nas páginas com seletores, escolha o time, o recorte, o K (ou o eps) e/ou a variável e clique em “Ver”.
 
 ## Base de dados
 
@@ -62,7 +81,8 @@ faltas (PF) e cestas de 3 convertidas (FG3M).
 
 ```
 projeto-nba/
-├── app.py              # cria o site e as rotas (as rotas só chamam funções de analysis/)
+├── app.py              # cria o site e as rotas do Projeto 1 (as rotas só chamam funções de analysis/)
+├── projeto2.py         # rotas do Projeto 2 (Blueprint em /projeto2)
 ├── config.py           # caminhos, times principais e variáveis analisadas
 ├── analysis/
 │   ├── loader.py       # leitura do CSV
@@ -73,8 +93,12 @@ projeto-nba/
 │   ├── descriptive.py  # medidas descritivas, z-score e campanha dos times
 │   ├── shape.py        # assimetria, CV e IQR
 │   ├── charts.py       # gráficos Plotly e cores dos times
-│   └── formatting.py   # números com 2 casas e vírgula decimal
-├── templates/          # páginas HTML (Jinja2)
+│   ├── formatting.py   # números com 2 casas e vírgula decimal
+│   ├── features.py     # matrizes de partidas e de times e padronização (z-score)
+│   ├── clustering.py   # os 5 algoritmos, métricas, nomes dos clusters e recomendação
+│   ├── cluster_charts.py  # gráficos do Projeto 2
+│   └── league.py       # Parte 3: semelhança entre times, médias mensais e perfis
+├── templates/          # páginas HTML (Jinja2); as do Projeto 2 ficam em templates/projeto2/
 ├── static/style.css
 ├── data/               # base original
 ├── requirements.txt
@@ -95,12 +119,31 @@ projeto-nba/
 - **Exclusões para aprendizado de máquina:** identificadores, colunas acumuladas (vazamento de dados), confronto e data
   bruta. A análise do site usa a base tratada completa.
 
+### Projeto 2
+
+- **Padronização:** as 7 variáveis passam pelo `StandardScaler` antes de qualquer algoritmo; sem isso, os pontos
+  (~115 por jogo) dominariam os tocos (~5) na distância.
+- **Observação:** nas Partes 1 e 2, cada observação é uma partida de CLE e/ou NYK; na Parte 3, cada observação é um
+  time, com a média por jogo na temporada.
+- **Hiperparâmetros:** K = 2, 3 e 4; `k-means++` com `n_init = 10` e `random_state = 42` (resultado reprodutível);
+  Ward no Hierárquico; DBSCAN com eps 2,00/2,25/2,50 escolhidos pelo gráfico de k-distância (min_samples 8 nas
+  partidas e 4 nos times); GMM `spherical` (menor BIC estimável); Spectral com rede de vizinhos (10 nas partidas e
+  5 nos times).
+- **Nomes dos clusters:** cada critério do enunciado (maior pontuação, mais assistências, mais rebotes, mais cestas
+  de 3, mais faltas) vai para o cluster com a maior média; o equilibrado é o cluster de centro mais perto da média
+  geral.
+- **Recomendação:** maior silhouette; quando outras configurações ficam a menos de 0,02, vence a que mais concorda
+  com os outros algoritmos (Adjusted Rand Index).
+- **Resultado principal:** todos os silhouettes ficam abaixo de 0,25, faixa sem estrutura forte de grupos; os
+  clusters são lidos como perfis (mais ofensivo, mais faltas etc.), não como tipos bem separados.
+
 ## Hospedagem
 
 O site está configurado para o [Render](https://render.com) (plano gratuito) pelo arquivo `render.yaml`:
 
 - instalação: `pip install -r requirements.txt`
 - execução: `gunicorn app:app --workers 1 --timeout 120`
+- memória usada: cerca de 300 MB (o limite do plano gratuito é 512 MB)
 
 Cada `git push` no ramo `main` atualiza o site publicado. No plano gratuito, o site “dorme” após cerca de 15 minutos
 sem visitas, e o primeiro acesso depois disso leva até 1 minuto.
