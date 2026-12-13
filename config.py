@@ -21,3 +21,31 @@ VARIABLES = [
 ]
 
 DECIMALS = 2
+
+
+TARGETS = VARIABLES + ["erros"]
+
+CANDIDATES = [
+    "pontos",
+    "arremessos_convertidos",
+    "arremessos_tentados",
+    "aproveitamento_arremessos",
+    "cestas_3_convertidas",
+    "cestas_3_tentadas",
+    "aproveitamento_3pts",
+    "lances_livres_convertidos",
+    "lances_livres_tentados",
+    "aproveitamento_lances_livres",
+    "rebotes_ofensivos",
+    "rebotes_defensivos",
+    "rebotes",
+    "assistencias",
+    "roubos",
+    "tocos",
+    "erros",
+    "faltas",
+    "minutos",
+    "vitoria",
+]
+
+CONTEXT = ["casa"]

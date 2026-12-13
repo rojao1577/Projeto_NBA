@@ -17,6 +17,7 @@ from analysis.shape import (IQR_EXTREME, MODERATE, NORMAL_RANGE_IQR, NORMAL_STD_
                             rule_comparison, skew_table)
 from config import GROUP_TEAMS, VARIABLES
 from projeto2 import create_blueprint
+from projeto3 import create_blueprint as create_projeto3
 
 def team_options(df) -> list[str]:
     others = sorted(set(df["time"]) - set(GROUP_TEAMS))
@@ -322,6 +323,7 @@ def create_app() -> Flask:
         )
 
     app.register_blueprint(create_blueprint(df))
+    app.register_blueprint(create_projeto3(df))
 
     return app
 

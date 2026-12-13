@@ -20,6 +20,7 @@
     ("/iqr", "IQR"),
     ("/sintese", "Síntese"),
     ("/projeto2/", "Projeto 2"),
+    ("/projeto3/", "Projeto 3"),
   ] %}
   <header class="site-header">
     <div class="header-inner">
@@ -39,7 +40,7 @@
   </main>
 
   <footer class="site-footer">
-    {% if request.path.startswith("/projeto2") %}Projeto 2{% else %}Projeto 1{% endif %} · Laboratório de Ciência de Dados · UFAPE 2026.2 · Prof. Ryan Azevedo
+    {% if request.path.startswith("/projeto3") %}Projeto 3{% elif request.path.startswith("/projeto2") %}Projeto 2{% else %}Projeto 1{% endif %} · Laboratório de Ciência de Dados · UFAPE 2026.2 · Prof. Ryan Azevedo
   </footer>
 </body>
 </html>

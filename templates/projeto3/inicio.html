@@ -1,0 +1,76 @@
+{% extends "base.html" %}
+
+{% block title %}Projeto 3 · Seleção de variáveis{% endblock %}
+
+{% block content %}
+<h1>Projeto 3 · Seleção de variáveis</h1>
+<p class="lead">
+  Antes de treinar um modelo de previsão, é preciso decidir <strong>quais informações ele vai usar</strong>.
+  Este projeto escolhe, para cada time e cada variável alvo, as variáveis independentes mais úteis, comparando
+  {{ techniques | length }} técnicas e um ranking híbrido. O foco são {{ main | join(" e ") }}, mas qualquer
+  um dos {{ teams }} times pode ser escolhido: o conjunto de variáveis muda de um time para outro.
+</p>
+
+<section class="card">
+  <span class="card-label">O problema</span>
+  <h2>Prever o próximo jogo</h2>
+  <p>
+    A <strong>variável dependente (Y)</strong>, ou alvo, é o que se quer prever: por exemplo, os pontos que o time
+    vai marcar no próximo jogo. As <strong>variáveis independentes (X)</strong> são as informações disponíveis
+    antes desse jogo: a média de cada estatística do time nos jogos anteriores e o mando de campo.
+  </p>
+  <p>
+    Usar as estatísticas do próprio jogo seria <strong>vazamento de dados</strong>: os pontos são, por definição,
+    2 × arremessos convertidos + cestas de 3 + lances livres convertidos, e nenhum desses números existe antes
+    do jogo começar. Cada time tem entre {{ min_games }} e {{ max_games }} jogos na base.
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">Variáveis</span>
+  <h2>Alvos e candidatas</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Alvo (Y)</th><th>Significado</th></tr></thead>
+      <tbody>
+        {% for target in targets %}
+        <tr><td><code>{{ target }}</code></td><td>{{ descriptions[target] }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Candidatas a X: a média nos jogos anteriores de cada uma das {{ candidates | length }} estatísticas abaixo,
+    mais {{ context | length }} variável de contexto.
+  </p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Candidata (X)</th><th>Significado</th><th>Tipo</th></tr></thead>
+      <tbody>
+        {% for candidate in candidates %}
+        <tr><td><code>{{ candidate }}</code></td><td>{{ descriptions[candidate] }}</td><td>média dos jogos anteriores</td></tr>
+        {% endfor %}
+        {% for item in context %}
+        <tr><td><code>{{ item }}</code></td><td>{{ descriptions[item] }}</td><td>contexto do jogo</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <span class="card-label">Técnicas</span>
+  <h2>As {{ techniques | length }} técnicas e a pergunta de cada uma</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Técnica</th><th>Família</th><th>Pergunta que responde</th></tr></thead>
+      <tbody>
+        {% for key, item in techniques.items() %}
+        <tr><td>{{ item.name }}</td><td>{{ families[item.family] }}</td><td>{{ item.question }}</td></tr>
+        {% endfor %}
+        <tr><td>Ranking híbrido</td><td>{{ families.hibrido }}</td><td>Quais variáveis ficam no topo em várias técnicas ao mesmo tempo?</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+{% endblock %}
