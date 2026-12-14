@@ -49,3 +49,7 @@ CANDIDATES = [
 ]
 
 CONTEXT = ["casa"]
+
+WINDOW = 5
+
+WINDOW_OPTIONS = [3, 5, 10]
