@@ -54,4 +54,6 @@ WINDOW = 5
 
 WINDOW_OPTIONS = [3, 5, 10]
 
+RANDOM_STATE = 42
+
 LEAGUE = "Liga"
