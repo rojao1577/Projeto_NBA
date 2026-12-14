@@ -4,7 +4,7 @@ import pandas as pd
 
 from analysis.cleaning import clean
 from analysis.loader import load_raw
-from config import CANDIDATES, CONTEXT, WINDOW, WINDOW_OPTIONS, LEAGUE
+from config import CANDIDATES, CONTEXT, LEAGUE, WINDOW, WINDOW_OPTIONS
 
 
 def feature_name(column):
