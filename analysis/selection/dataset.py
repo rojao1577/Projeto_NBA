@@ -4,7 +4,7 @@ import pandas as pd
 
 from analysis.cleaning import clean
 from analysis.loader import load_raw
-from config import CANDIDATES, CONTEXT, WINDOW, WINDOW_OPTIONS
+from config import CANDIDATES, CONTEXT, WINDOW, WINDOW_OPTIONS, LEAGUE
 
 
 def feature_name(column):
@@ -13,15 +13,20 @@ def feature_name(column):
 
 @lru_cache(maxsize=1)
 def _games():
-    return clean(load_raw()).sort_values(["time", "data_jogo"])
+    return clean(load_raw()).sort_values(["data_jogo", "time"])
 
 
 def team_games(team):
-    return _games().loc[lambda d: d["time"] == team].reset_index(drop=True)
+    games = _games()
+    if team != LEAGUE:
+        games = games[games["time"] == team]
+    return games.reset_index(drop=True)
 
 
 def past_means(games, window):
-    means = games[CANDIDATES].shift(1).rolling(window).mean()
+    means = games.groupby("time")[CANDIDATES].transform(
+        lambda s: s.shift(1).rolling(window).mean()
+    )
     return means.rename(columns=feature_name)
 
 
@@ -40,7 +45,7 @@ def build(team, target, window=WINDOW):
 
 
 def summary(team, target, window=WINDOW):
-    X, y = build(team, target, window)
+    X, _ = build(team, target, window)
     return {
         "jogos": len(team_games(team)),
         "linhas": len(X),
@@ -55,5 +60,12 @@ def window_scan(team, target):
     for window in WINDOW_OPTIONS:
         X, y = build(team, target, window)
         corr = X.corrwith(y).abs()
-        rows.append({"janela": window, "linhas": len(X), "maior_r": corr.max(), "variavel": corr.idxmax()})
+        rows.append(
+            {
+                "janela": window,
+                "linhas": len(X),
+                "maior_r": corr.max(),
+                "variavel": corr.idxmax(),
+            }
+        )
     return pd.DataFrame(rows)
