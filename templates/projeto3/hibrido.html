@@ -124,9 +124,10 @@
   <p>
     Entraram no bootstrap: {% for key in fast %}{{ techniques[key].name }}{% if not loop.last %}, {% endif %}{% endfor %}.
     {% if fast | length < chosen | length %}
-    Mutual Information, Random Forest e Permutation ficam de fora porque refazer cada uma 20 vezes levaria minutos
-    por página. A estabilidade mostrada é a do híbrido das técnicas rápidas, não a do conjunto inteiro.
-    A Permutation já tem a própria checagem de estabilidade (piorar o erro em 4 de 5 períodos).
+    Ficaram de fora: {% for key in chosen if key not in fast %}{{ techniques[key].name }}{% if not loop.last %}, {% endif %}{% endfor %}.
+    Os rankings delas são calculados uma vez e guardados, mas refazer cada uma 20 vezes, em amostras novas, levaria
+    minutos por página no servidor gratuito. A estabilidade mostrada é a do híbrido das técnicas rápidas, não a do conjunto inteiro.
+    {% if "permutation" in chosen %}A Permutation já tem a própria checagem de estabilidade (piorar o erro em 4 de 5 períodos).{% endif %}
     {% endif %}
   </p>
   {% else %}

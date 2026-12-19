@@ -8,7 +8,7 @@ from analysis.selection.methods import MODULES, ranking
 from config import RANDOM_STATE
 
 DEFAULT = ["pearson", "lasso", "random_forest", "permutation"]
-FAST = ["pearson", "spearman", "pvalue", "vif", "lasso"]
+FAST = ["pearson", "spearman", "pvalue", "vif"]
 SAMPLES = 20
 
 

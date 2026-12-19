@@ -5,6 +5,7 @@ DATA_DIR = BASE_DIR / "data"
 
 
 RAW_CSV = DATA_DIR / "stats_times_regular_final.csv"
+RANKINGS_CSV = DATA_DIR / "rankings_projeto3.csv.gz"
 
 
 GROUP_TEAMS: list[str] = ["Cleveland Cavaliers", "New York Knicks"]
