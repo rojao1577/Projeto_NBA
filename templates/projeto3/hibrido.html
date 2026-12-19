@@ -1,0 +1,164 @@
+{% extends "base.html" %}
+
+{% block title %}Ranking híbrido · Projeto 3{% endblock %}
+
+{% macro meaning(variable) -%}
+{{ descriptions.get(variable[6:] if variable.startswith("media_") else variable, "") }}
+{%- endmacro %}
+
+{% block content %}
+{% set first = table.index[0] %}
+{% set half = (chosen | length) / 2 %}
+<nav class="algo-tabs" aria-label="Técnicas">
+  {% for key, item in techniques.items() %}
+  <a href="{{ url_for('projeto3.metodo', technique=key, time=team, alvo=target, k=k) }}">{{ item.name }}</a>
+  {% endfor %}
+  <a href="{{ url_for('projeto3.hibrido', time=team, alvo=target, k=k, tecnica=chosen) }}" aria-current="page">Ranking híbrido</a>
+  <a href="{{ url_for('projeto3.problemas', time=team, alvo=target) }}">Problemas</a>
+</nav>
+
+<h1>Ranking híbrido</h1>
+<p class="lead">
+  Cada técnica responde a uma pergunta diferente e mede numa unidade diferente, por isso as técnicas são
+  combinadas pela <strong>posição</strong> de cada variável, e não pelo score. Escolha pelo menos duas técnicas:
+  as variáveis que ficam no topo em várias delas ao mesmo tempo são as candidatas mais confiáveis.
+</p>
+
+<section class="card">
+  <form class="filters" method="get" action="{{ url_for('projeto3.hibrido') }}">
+    <fieldset class="checks">
+      <legend>Técnicas que entram no híbrido</legend>
+      {% for key, item in techniques.items() %}
+      <label><input type="checkbox" name="tecnica" value="{{ key }}" {% if key in chosen %}checked{% endif %}> {{ item.name }}</label>
+      {% endfor %}
+    </fieldset>
+    <label>Time
+      <select name="time">
+        {% for name in teams %}
+        <option value="{{ name }}" {% if name == team %}selected{% endif %}>{{ name }}{% if name == "Liga" %} (30 times juntos){% endif %}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Alvo (Y)
+      <select name="alvo">
+        {% for name in targets %}
+        <option value="{{ name }}" {% if name == target %}selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Topo
+      <select name="k">
+        {% for value in top_k %}
+        <option value="{{ value }}" {% if value == k %}selected{% endif %}>Top {{ value }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit">Ver</button>
+  </form>
+  {% if too_few %}
+  <p class="notice">Com menos de duas técnicas não há o que combinar: a página voltou à escolha padrão.</p>
+  {% endif %}
+</section>
+
+<section class="card">
+  <span class="card-label">(a) Resultados</span>
+  <h2>Top {{ k }} · {{ team }} · alvo {{ target }} · {{ chosen | length }} técnicas</h2>
+  <div class="stats">
+    <div class="stat"><span class="stat-value">{{ data.linhas }}</span><span class="stat-label">jogos usados de {{ data.jogos }}</span></div>
+    <div class="stat"><span class="stat-value">{{ data.variaveis }}</span><span class="stat-label">variáveis candidatas (X)</span></div>
+    <div class="stat"><span class="stat-value">{{ number(table.posicao_media.iloc[0], 2) }}</span><span class="stat-label">posição média da 1ª ({{ first }})</span></div>
+  </div>
+  <div class="table-wrap">
+    <table class="hybrid-table">
+      <thead>
+        <tr>
+          <th class="num">Híbrido</th>
+          <th>Variável</th>
+          {% for key in chosen %}<th class="num">{{ short[key] }}</th>{% endfor %}
+          <th class="num">Posição<br>média</th>
+          <th class="num">No<br>top {{ k }}</th>
+          <th class="num">Passa na<br>régua</th>
+          <th class="num">Estável<br>(bootstrap)</th>
+        </tr>
+      </thead>
+      <tbody>
+        {% for row in table.itertuples() %}
+        <tr {% if row.posicao <= k %}class="top-row"{% endif %}>
+          <td class="num">{{ row.posicao }}º</td>
+          <td><code title="{{ meaning(row.Index) }}">{{ row.Index }}</code></td>
+          {% for key in chosen %}
+          {% set place = positions.loc[(row.Index, key)] %}
+          <td class="num">{% if place <= k %}<strong>{{ place }}º</strong>{% else %}<span class="muted">{{ place }}º</span>{% endif %}</td>
+          {% endfor %}
+          <td class="num">{{ number(row.posicao_media, 2) }}</td>
+          <td class="num">{{ row.no_top }} de {{ chosen | length }}</td>
+          <td class="num">{{ row.passa }} de {{ chosen | length }}</td>
+          <td class="num">{% if stable is none %}—{% else %}{{ number(100 * stable[row.Index], 0) }}%{% endif %}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">
+    Ordem: menor posição média; no empate, quem aparece em mais tops. Em negrito, as posições dentro do top {{ k }}. Passe o mouse no nome da variável para ver o significado.
+    "Passa na régua": em quantas técnicas a variável passou no critério de corte daquela técnica (α, ruído, VIF, períodos…).
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">(a) Mapa de posições</span>
+  <h2>Onde as técnicas concordam e onde discordam</h2>
+  <div class="chart">{{ chart | safe }}</div>
+  <p class="table-note">Linha toda escura: as técnicas concordam que a variável é forte. Linha com cores misturadas: depende da técnica (por exemplo, só os modelos de árvore enxergam uma relação não linear).</p>
+</section>
+
+<section class="card">
+  <span class="card-label">Estabilidade</span>
+  <h2>O topo se repete em outras temporadas possíveis?</h2>
+  <p>
+    <strong>Bootstrap:</strong> os {{ data.linhas }} jogos foram sorteados com reposição 20 vezes (alguns jogos entram
+    duas vezes, outros ficam de fora) e o híbrido foi refeito em cada sorteio. A coluna "Estável" é a fração dos
+    sorteios em que a variável ficou no top {{ k }}: 100% = sempre, 20% = em 1 de cada 5.
+  </p>
+  {% if fast %}
+  <p>
+    Entraram no bootstrap: {% for key in fast %}{{ techniques[key].name }}{% if not loop.last %}, {% endif %}{% endfor %}.
+    {% if fast | length < chosen | length %}
+    Mutual Information, Random Forest e Permutation ficam de fora porque refazer cada uma 20 vezes levaria minutos
+    por página. A estabilidade mostrada é a do híbrido das técnicas rápidas, não a do conjunto inteiro.
+    A Permutation já tem a própria checagem de estabilidade (piorar o erro em 4 de 5 períodos).
+    {% endif %}
+  </p>
+  {% else %}
+  <p class="notice">
+    Nenhuma das técnicas escolhidas é rápida o bastante para o bootstrap. Inclua pelo menos uma entre
+    {% for key in fast_all %}{{ techniques[key].name }}{% if not loop.last %}, {% endif %}{% endfor %} para ver a estabilidade.
+  </p>
+  {% endif %}
+</section>
+
+<section class="card interpretation">
+  <span class="card-label">(b) Leitura</span>
+  <h2>O que o híbrido diz</h2>
+  <ul>
+    <li>
+      <code>{{ first }}</code> lidera com posição média {{ number(table.posicao_media.iloc[0], 2) }}: está no top {{ k }}
+      em {{ table.no_top.iloc[0] }} de {{ chosen | length }} técnicas e passa na régua em {{ table.passa.iloc[0] }}.
+      {% if stable is not none %}No bootstrap, fica no top {{ k }} em {{ number(100 * stable[first], 0) }}% dos sorteios
+      {%- if stable[first] >= 0.8 %}: resultado estável.{% elif stable[first] >= 0.5 %}: estável só em parte.{% else %}: o 1º lugar depende de quais jogos entram na amostra.{% endif %}{% endif %}
+    </li>
+    <li>
+      {% set agree = (table.head(k).passa >= half).sum() %}
+      Das {{ k }} primeiras do híbrido, {{ agree }} passam na régua em pelo menos metade das técnicas.
+      {% if agree == 0 %}Nenhuma é forte de verdade: o híbrido aponta as menos fracas, não variáveis que garantem uma boa previsão.{% endif %}
+    </li>
+    {% if "vif" in chosen %}
+    <li>O VIF não olha o alvo: no híbrido, ele puxa para cima as variáveis pouco redundantes, mesmo que não ajudem a prever {{ target }}.</li>
+    {% endif %}
+    <li>
+      {% if team == "Liga" %}Com os 30 times juntos a amostra é maior; compare com Cleveland e New York para ver quanto o topo muda num time só.
+      {% else %}Compare com a opção Liga: com cerca de 70 jogos e {{ data.variaveis }} candidatas, o topo de um time sozinho tende a mudar bastante.{% endif %}
+    </li>
+  </ul>
+</section>
+{% endblock %}

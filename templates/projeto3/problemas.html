@@ -1,0 +1,193 @@
+{% extends "base.html" %}
+
+{% block title %}Variáveis problemáticas · Projeto 3{% endblock %}
+
+{% macro meaning(variable) -%}
+{{ descriptions.get(variable[6:] if variable.startswith("media_") else variable, "") }}
+{%- endmacro %}
+
+{% block content %}
+{% set removed = table[table.situacao != kept] %}
+{% set kept_names = table[table.situacao == kept].variavel.tolist() %}
+{% set alerts = checks | selectattr("status", "equalto", "alerta") | list %}
+<nav class="algo-tabs" aria-label="Técnicas">
+  {% for key, item in techniques.items() %}
+  <a href="{{ url_for('projeto3.metodo', technique=key, time=team, alvo=target) }}">{{ item.name }}</a>
+  {% endfor %}
+  <a href="{{ url_for('projeto3.hibrido', time=team, alvo=target) }}">Ranking híbrido</a>
+  <a href="{{ url_for('projeto3.problemas', time=team, alvo=target) }}" aria-current="page">Problemas</a>
+</nav>
+
+<h1>Variáveis redundantes, inadequadas e problemáticas</h1>
+<p class="lead">
+  Antes de confiar num ranking, é preciso saber quais variáveis atrapalham a análise e por quê. Esta página
+  passa pelos 12 itens do "Sempre verifique" e mostra o tratamento aplicado: o que saiu, o que ficou e como
+  os números mudam <strong>antes → depois</strong>.
+</p>
+
+<section class="card">
+  <form class="filters" method="get" action="{{ url_for('projeto3.problemas') }}">
+    <label>Time
+      <select name="time">
+        {% for name in teams %}
+        <option value="{{ name }}" {% if name == team %}selected{% endif %}>{{ name }}{% if name == "Liga" %} (30 times juntos){% endif %}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Alvo (Y)
+      <select name="alvo">
+        {% for name in targets %}
+        <option value="{{ name }}" {% if name == target %}selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit">Ver</button>
+  </form>
+</section>
+
+<section class="card">
+  <span class="card-label">Checklist</span>
+  <h2>Sempre verifique · {{ team }} · alvo {{ target }}</h2>
+  <p>{{ alerts | length }} dos {{ checks | length }} itens acendem alerta para esta escolha.</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Item</th><th>Situação</th><th>Evidência</th><th>Como foi tratado</th></tr>
+      </thead>
+      <tbody>
+        {% for check in checks %}
+        <tr>
+          <td>{{ check.item }}</td>
+          <td><span class="status status-{{ check.status }}">{{ check.status }}</span></td>
+          <td>{{ check.evidencia }}</td>
+          <td>{{ check.tratamento }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <span class="card-label">Antes → depois</span>
+  <h2>O tratamento em números</h2>
+  <div class="table-wrap">
+    <table class="compare-table">
+      <thead>
+        <tr><th>Medida</th><th class="num">Antes</th><th class="num">Depois</th></tr>
+      </thead>
+      <tbody>
+        <tr><td>Variáveis candidatas (X)</td><td class="num">{{ before.variaveis }}</td><td class="num">{{ after.variaveis }}</td></tr>
+        <tr><td>Jogos por variável</td><td class="num">{{ number(before.jogos_por_variavel, 1) }}</td><td class="num">{{ number(after.jogos_por_variavel, 1) }}</td></tr>
+        <tr><td>Maior VIF</td><td class="num">{{ before.vif_maximo }}</td><td class="num">{{ after.vif_maximo }}</td></tr>
+        <tr><td>Variáveis com VIF &gt; 10</td><td class="num">{{ before.acima_do_limite }}</td><td class="num">{{ after.acima_do_limite }}</td></tr>
+        <tr><td>Variáveis com p &lt; 0,05 (p-value)</td><td class="num">{{ before.passam_pvalue }}</td><td class="num">{{ after.passam_pvalue }}</td></tr>
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">
+    O tratamento é feito em duas etapas, sempre com a mesma regra (nada é escolhido a dedo):
+    1) saem as variáveis quase constantes; 2) sai, uma por vez, a variável com o maior VIF, até todas ficarem com VIF ≤ 10.
+    Uma por vez porque o VIF de cada variável depende das outras: quando uma parcela de uma soma sai, as demais deixam de ser redundantes.
+    A média recente do próprio alvo (<code>media_{{ target }}</code>) nunca sai{% if after.acima_do_limite %}, por isso ainda pode sobrar VIF acima de 10 nela{% endif %}.
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">Redundantes e inadequadas</span>
+  <h2>Variável por variável</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Variável</th><th class="num">VIF antes</th><th>Situação</th><th>Por quê</th><th class="num">VIF depois</th></tr>
+      </thead>
+      <tbody>
+        {% for row in table.itertuples() %}
+        <tr {% if row.situacao != kept %}class="removed-row"{% endif %}>
+          <td><code title="{{ meaning(row.variavel) }}">{{ row.variavel }}</code></td>
+          <td class="num">{{ row.vif_antes }}</td>
+          <td>{% if row.situacao == kept %}{{ row.situacao }}{% else %}<strong>{{ row.situacao }}</strong>{% endif %}</td>
+          <td>{{ row.motivo }}</td>
+          <td class="num">{{ row.vif_depois }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">
+    VIF ∞: a variável é combinação exata de outras. Exemplos: pontos = 2 × arremessos convertidos + cestas de 3 + lances livres
+    convertidos; rebotes = ofensivos + defensivos. Passe o mouse no nome da variável para ver o significado.
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">Fora desde a limpeza</span>
+  <h2>Colunas que nem chegam a ser candidatas</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Coluna</th><th>Por que saiu</th></tr></thead>
+      <tbody>
+        {% for column, why in excluded.items() %}
+        <tr><td><code>{{ column }}</code></td><td>{{ why }}</td></tr>
+        {% endfor %}
+        <tr><td>Estatísticas do próprio jogo</td><td>vazamento de dados: o X usa só a média dos {{ data.janela }} jogos anteriores, nunca o jogo que está sendo previsto</td></tr>
+        <tr><td><code>PLUS_MINUS</code></td><td>citada como exemplo no enunciado, mas não existe nesta base</td></tr>
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <span class="card-label">Problemáticas</span>
+  <h2>Ficam, mas com cuidado</h2>
+  <p>Estas variáveis continuam depois do tratamento: o problema não as torna inúteis, só pede técnicas que aguentem o problema.</p>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Problema</th><th>Variáveis</th><th>Como foi tratado</th></tr></thead>
+      <tbody>
+        {% for check in problematic %}
+        <tr>
+          <td>{{ check.item }}</td>
+          <td>
+            {% for variable in check.variaveis | select("in", kept_names) %}<code title="{{ meaning(variable) }}">{{ variable }}</code>{% if not loop.last %}, {% endif %}{% else %}<span class="muted">nenhuma</span>{% endfor %}
+          </td>
+          <td>{{ check.tratamento }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card interpretation">
+  <span class="card-label">(b) Leitura</span>
+  <h2>O que o tratamento mostra</h2>
+  <ul>
+    <li>
+      Saíram {{ removed | length }} de {{ before.variaveis }} variáveis
+      ({{ (removed.situacao == "Redundante").sum() }} redundantes, {{ (removed.situacao == "Inadequada").sum() }} inadequadas),
+      e o maior VIF caiu de {{ before.vif_maximo }} para {{ after.vif_maximo }}.
+    </li>
+    <li>
+      {% if after.passam_pvalue > before.passam_pvalue %}
+      Sem a multicolinearidade, o p-value encontra mais variáveis significativas ({{ before.passam_pvalue }} → {{ after.passam_pvalue }}):
+      antes, as variáveis repetidas dividiam o efeito entre si e nenhuma parecia importante sozinha.
+      {% elif after.passam_pvalue < before.passam_pvalue %}
+      O p-value encontra menos variáveis significativas depois ({{ before.passam_pvalue }} → {{ after.passam_pvalue }}):
+      parte do "efeito" de antes vinha de variáveis redundantes se compensando umas às outras.
+      {% else %}
+      O número de variáveis com p &lt; 0,05 não muda ({{ before.passam_pvalue }}): {% if after.passam_pvalue == 0 %}o problema aqui não é só a redundância, o sinal entre as médias recentes e o próximo jogo é fraco{% else %}a redundância não escondia nem inventava efeitos{% endif %}.
+      {% endif %}
+    </li>
+    <li>
+      Jogos por variável: {{ number(before.jogos_por_variavel, 1) }} → {{ number(after.jogos_por_variavel, 1) }}.
+      {% if after.jogos_por_variavel < 10 %}Mesmo depois do tratamento fica abaixo de 10 jogos por variável: com um time só, o risco de overfitting continua, e é por isso que o ranking híbrido mede a estabilidade por bootstrap.
+      {% else %}Com {{ data.linhas }} jogos há dados de sobra para cada variável; aqui o desafio é o sinal fraco, não o tamanho da amostra.{% endif %}
+    </li>
+    <li>
+      As variáveis removidas dependem do time e do alvo: compare {{ team }} com {% if team == "Liga" %}Cleveland ou New York{% else %}a Liga{% endif %}.
+      Isso é o que o enunciado pede na OBS-2: o conjunto de X não é o mesmo para todos.
+    </li>
+  </ul>
+</section>
+{% endblock %}

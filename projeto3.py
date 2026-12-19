@@ -1,12 +1,16 @@
 from flask import Blueprint, abort, render_template, request
 
+from analysis.cleaning import ML_EXCLUDED
 from analysis.dictionary import COLUMNS
 from analysis.formatting import number
 from analysis.selection.commentary import commentary
 from analysis.selection.dataset import summary
-from analysis.selection.methods import criterion, ranking, rule
+from analysis.selection.diagnostics import diagnose
+from analysis.selection.hybrid import DEFAULT, FAST, hybrid, stability
+from analysis.selection.methods import MODULES, criterion, ranking, rule
+from analysis.selection.problems import KEPT, treat
 from analysis.selection.ranking import top
-from analysis.selection_charts import ranking_bars
+from analysis.selection_charts import position_heatmap, ranking_bars
 from config import CANDIDATES, CONTEXT, GROUP_TEAMS, LEAGUE, TARGETS
 
 FAMILIES = {
@@ -37,6 +41,8 @@ TECHNIQUES = {
 }
 
 TOP_K = [3, 5, 10]
+
+PROBLEMATIC = ["Outliers", "Distribuições assimétricas", "Instabilidade das variáveis"]
 
 CONTEXT_DESCRIPTIONS = {
     "casa": "1 se o jogo é em casa, 0 se é fora (conhecido antes do jogo)",
@@ -86,6 +92,45 @@ def create_blueprint(df):
             criteria={key: criterion(key) for key in TECHNIQUES},
             data=summary(team, target), descriptions=descriptions(), number=number,
             reading=commentary(technique, team, target, k), rule=rule(technique),
+        )
+
+    @bp.route("/hibrido")
+    def hibrido():
+        team = pick(request.args.get("time"), teams, GROUP_TEAMS[0])
+        target = pick(request.args.get("alvo"), TARGETS, TARGETS[0])
+        k = pick(request.args.get("k", type=int), TOP_K, TOP_K[1])
+        asked = request.args.getlist("tecnica")
+        chosen = [key for key in TECHNIQUES if key in asked]
+        too_few = bool(asked) and len(chosen) < 2
+        if len(chosen) < 2:
+            chosen = DEFAULT
+        positions, table = hybrid(chosen, team, target, k)
+        fast, stable = stability(chosen, team, target, k)
+        chart = position_heatmap(positions, k).to_html(
+            full_html=False, include_plotlyjs="cdn"
+        )
+        return render_template(
+            "projeto3/hibrido.html",
+            techniques=TECHNIQUES, chosen=chosen, too_few=too_few, fast=fast,
+            short={key: MODULES[key].NAME for key in chosen},
+            fast_all=FAST, teams=teams, team=team, targets=TARGETS, target=target,
+            top_k=TOP_K, k=k, positions=positions, table=table, stable=stable,
+            chart=chart, data=summary(team, target), descriptions=descriptions(),
+            number=number,
+        )
+
+    @bp.route("/problemas")
+    def problemas():
+        team = pick(request.args.get("time"), teams, GROUP_TEAMS[0])
+        target = pick(request.args.get("alvo"), TARGETS, TARGETS[0])
+        checks = diagnose(team, target)
+        table, before, after = treat(team, target)
+        return render_template(
+            "projeto3/problemas.html",
+            techniques=TECHNIQUES, teams=teams, team=team, targets=TARGETS, target=target,
+            checks=checks, problematic=[c for c in checks if c["item"] in PROBLEMATIC],
+            table=table, before=before, after=after, kept=KEPT, excluded=ML_EXCLUDED,
+            data=summary(team, target), descriptions=descriptions(), number=number,
         )
 
     return bp

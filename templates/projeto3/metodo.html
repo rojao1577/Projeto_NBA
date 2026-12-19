@@ -12,6 +12,8 @@
   <a href="{{ url_for('projeto3.metodo', technique=key, time=team, alvo=target, k=k) }}"
      {% if key == technique %}aria-current="page"{% endif %}>{{ item.name }}</a>
   {% endfor %}
+  <a href="{{ url_for('projeto3.hibrido', time=team, alvo=target, k=k) }}">Ranking híbrido</a>
+  <a href="{{ url_for('projeto3.problemas', time=team, alvo=target) }}">Problemas</a>
 </nav>
 
 <h1>{{ spec.name }}</h1>

@@ -68,9 +68,10 @@
         {% for key, item in techniques.items() %}
         <tr><td><a href="{{ url_for('projeto3.metodo', technique=key) }}">{{ item.name }}</a></td><td>{{ families[item.family] }}</td><td>{{ item.question }}</td></tr>
         {% endfor %}
-        <tr><td>Ranking híbrido</td><td>{{ families.hibrido }}</td><td>Quais variáveis ficam no topo em várias técnicas ao mesmo tempo?</td></tr>
+        <tr><td><a href="{{ url_for('projeto3.hibrido') }}">Ranking híbrido</a></td><td>{{ families.hibrido }}</td><td>Quais variáveis ficam no topo em várias técnicas ao mesmo tempo?</td></tr>
       </tbody>
     </table>
   </div>
+  <p><a href="{{ url_for('projeto3.problemas') }}">Variáveis redundantes, inadequadas e problemáticas</a>: o checklist "Sempre verifique" e o tratamento antes → depois.</p>
 </section>
 {% endblock %}

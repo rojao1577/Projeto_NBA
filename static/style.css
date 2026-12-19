@@ -391,3 +391,13 @@ a.on-page { color: var(--on-page); }
 tbody tr.top-row { background: rgba(91, 155, 234, 0.18); }
 .top-list { margin: 0 0 16px; padding-left: 26px; }
 .top-list li { margin-bottom: 6px; }
+.checks { display: flex; flex-wrap: wrap; gap: 6px 16px; flex-basis: 100%; border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; margin: 0; }
+.checks legend { font-size: 0.85rem; color: var(--muted); padding: 0 6px; }
+.filters .checks label { flex-direction: row; align-items: center; gap: 6px; color: var(--text); font-size: 0.92rem; }
+.hybrid-table th.num { white-space: normal; min-width: 4.5em; }
+.status { display: inline-block; padding: 2px 10px; border-radius: 999px; font-size: 0.82rem; font-weight: 600; }
+.status-ok { background: rgba(91, 155, 234, 0.2); color: var(--accent); }
+.status-alerta { background: var(--notice-bg); color: #f0c674; }
+tbody tr.removed-row td { color: var(--muted); }
+tbody tr.removed-row td strong { color: #f0c674; }
+.compare-table { max-width: 560px; }

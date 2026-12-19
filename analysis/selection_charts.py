@@ -2,6 +2,7 @@ import math
 
 import plotly.graph_objects as go
 
+from analysis.charts import SEQUENTIAL_BLUES
 from analysis.formatting import number
 from analysis.selection.diagnostics import ALPHA, VIF_EXACT, VIF_LIMIT
 from analysis.selection.methods import MODULES
@@ -77,6 +78,35 @@ def ranking_bars(table, technique, k):
         xaxis=x_axis(technique, scores),
         yaxis=dict(autorange="reversed"),
         height=120 + ROW_HEIGHT * len(table),
+        **LAYOUT,
+    )
+    return fig
+
+
+def position_heatmap(positions, k):
+    names = [MODULES[t].NAME for t in positions.columns]
+    fig = go.Figure(
+        go.Heatmap(
+            z=positions.values,
+            x=names,
+            y=positions.index,
+            colorscale=SEQUENTIAL_BLUES,
+            reversescale=True,
+            zmin=1,
+            zmax=len(positions),
+            text=positions.values,
+            texttemplate="%{text}º",
+            hovertemplate="%{y}<br>%{x}: %{z}º lugar<extra></extra>",
+            xgap=2,
+            ygap=2,
+            colorbar=dict(title="Posição"),
+        )
+    )
+    fig.update_layout(
+        title=f"Posição de cada variável em cada técnica (mais escuro = mais perto do 1º; top {k} = até {k}º)",
+        xaxis=dict(side="top"),
+        yaxis=dict(autorange="reversed"),
+        height=160 + ROW_HEIGHT * len(positions),
         **LAYOUT,
     )
     return fig
