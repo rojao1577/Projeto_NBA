@@ -1,0 +1,122 @@
+{% extends "base.html" %}
+
+{% block title %}{{ spec.name }} · Projeto 3{% endblock %}
+
+{% macro meaning(variable) -%}
+{{ descriptions.get(variable[6:] if variable.startswith("media_") else variable, "") }}
+{%- endmacro %}
+
+{% block content %}
+<nav class="algo-tabs" aria-label="Técnicas">
+  {% for key, item in techniques.items() %}
+  <a href="{{ url_for('projeto3.metodo', technique=key, time=team, alvo=target, k=k) }}"
+     {% if key == technique %}aria-current="page"{% endif %}>{{ item.name }}</a>
+  {% endfor %}
+</nav>
+
+<h1>{{ spec.name }}</h1>
+<p class="lead">
+  {{ families[spec.family] }}. Pergunta que a técnica responde: <strong>{{ spec.question }}</strong>
+  Escolha o time, o alvo (Y) e quantas variáveis entram no topo.
+</p>
+
+<section class="card">
+  <form class="filters" method="get" action="{{ url_for('projeto3.metodo', technique=technique) }}">
+    <label>Time
+      <select name="time">
+        {% for name in teams %}
+        <option value="{{ name }}" {% if name == team %}selected{% endif %}>{{ name }}{% if name == "Liga" %} (30 times juntos){% endif %}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Alvo (Y)
+      <select name="alvo">
+        {% for name in targets %}
+        <option value="{{ name }}" {% if name == target %}selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <label>Topo
+      <select name="k">
+        {% for value in top_k %}
+        <option value="{{ value }}" {% if value == k %}selected{% endif %}>Top {{ value }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit">Ver</button>
+  </form>
+</section>
+
+<section class="card">
+  <span class="card-label">(a) Resultados</span>
+  <h2>Top {{ k }} · {{ team }} · alvo {{ target }}</h2>
+  <div class="stats">
+    <div class="stat"><span class="stat-value">{{ data.linhas }}</span><span class="stat-label">jogos usados de {{ data.jogos }}</span></div>
+    <div class="stat"><span class="stat-value">{{ data.perdidos }}</span><span class="stat-label">jogos sem {{ data.janela }} anteriores (saem)</span></div>
+    <div class="stat"><span class="stat-value">{{ data.variaveis }}</span><span class="stat-label">variáveis candidatas (X)</span></div>
+    <div class="stat"><span class="stat-value">{{ number(data.linhas / data.variaveis, 1) }}</span><span class="stat-label">jogos por variável</span></div>
+  </div>
+  <ol class="top-list">
+    {% for variable in best %}
+    <li><code>{{ variable }}</code> <span class="muted">{{ meaning(variable) }}</span></li>
+    {% endfor %}
+  </ol>
+  <div class="chart">{{ chart | safe }}</div>
+  <p class="table-note">Azul: as {{ k }} primeiras. Passe o mouse numa barra para ver o critério dela.</p>
+</section>
+
+<section class="card">
+  <span class="card-label">(a) Ranking completo</span>
+  <h2>As {{ table | length }} variáveis em ordem</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th class="num">Posição</th><th>Variável</th><th class="num">Score</th><th>Por que está nesta posição</th></tr></thead>
+      <tbody>
+        {% for row in table.itertuples() %}
+        <tr {% if row.posicao <= k %}class="top-row"{% endif %}>
+          <td class="num">{{ row.posicao }}º</td>
+          <td><code>{{ row.variavel }}</code><span class="cell-note">{{ meaning(row.variavel) }}</span></td>
+          <td class="num">{% if technique == "vif" and row.score > 1e6 %}∞{% else %}{{ number(row.score, 3) }}{% endif %}</td>
+          <td>{{ row.criterio }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <span class="card-label">Critérios</span>
+  <h2>O que faz uma variável ficar no topo em cada técnica</h2>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Técnica</th><th>Família</th><th>Critério do TOP 1</th></tr></thead>
+      <tbody>
+        {% for key, item in techniques.items() %}
+        <tr {% if key == technique %}class="top-row"{% endif %}>
+          <td><a href="{{ url_for('projeto3.metodo', technique=key, time=team, alvo=target, k=k) }}">{{ item.name }}</a></td>
+          <td>{{ families[item.family] }}</td>
+          <td>{{ criteria[key] }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card interpretation">
+  <span class="card-label">(b) Leitura</span>
+  <h2>O que as {{ k }} primeiras dizem</h2>
+  <ul>
+    {% for row in table.head(k).itertuples() %}
+    <li><code>{{ row.variavel }}</code>: {{ row.criterio }}.</li>
+    {% endfor %}
+  </ul>
+  <p>
+    Estar no topo não basta: o critério de cada linha diz se a variável passa da régua da técnica
+    (α, VIF, ruído ou períodos) ou se ficou à frente das outras só por pouco.
+    Com {{ number(data.linhas / data.variaveis, 1) }} jogos por variável, o ranking de um time sozinho é instável;
+    {% if team == "Liga" %}aqui, com os 30 times juntos, a amostra é bem maior.{% else %}a opção Liga, com os 30 times juntos, serve de comparação.{% endif %}
+  </p>
+</section>
+{% endblock %}

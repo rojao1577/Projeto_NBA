@@ -386,3 +386,8 @@ a.on-page { color: var(--on-page); }
 }
 .algo-tabs a:hover { border-color: var(--accent); }
 .algo-tabs a[aria-current="page"] { background: var(--accent); border-color: var(--accent); color: #fff; font-weight: 600; }
+
+/* ---------- Projeto 3: destaque do top-k ---------- */
+tbody tr.top-row { background: rgba(91, 155, 234, 0.18); }
+.top-list { margin: 0 0 16px; padding-left: 26px; }
+.top-list li { margin-bottom: 6px; }

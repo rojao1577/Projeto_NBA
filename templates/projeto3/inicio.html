@@ -66,7 +66,7 @@
       <thead><tr><th>Técnica</th><th>Família</th><th>Pergunta que responde</th></tr></thead>
       <tbody>
         {% for key, item in techniques.items() %}
-        <tr><td>{{ item.name }}</td><td>{{ families[item.family] }}</td><td>{{ item.question }}</td></tr>
+        <tr><td><a href="{{ url_for('projeto3.metodo', technique=key) }}">{{ item.name }}</a></td><td>{{ families[item.family] }}</td><td>{{ item.question }}</td></tr>
         {% endfor %}
         <tr><td>Ranking híbrido</td><td>{{ families.hibrido }}</td><td>Quais variáveis ficam no topo em várias técnicas ao mesmo tempo?</td></tr>
       </tbody>

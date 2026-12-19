@@ -1,7 +1,12 @@
-from flask import Blueprint, render_template
+from flask import Blueprint, abort, render_template, request
 
 from analysis.dictionary import COLUMNS
-from config import CANDIDATES, CONTEXT, GROUP_TEAMS, TARGETS
+from analysis.formatting import number
+from analysis.selection.dataset import summary
+from analysis.selection.methods import criterion, ranking
+from analysis.selection.ranking import top
+from analysis.selection_charts import ranking_bars
+from config import CANDIDATES, CONTEXT, GROUP_TEAMS, LEAGUE, TARGETS
 
 FAMILIES = {
     "estatistico": "Métodos estatísticos",
@@ -30,6 +35,8 @@ TECHNIQUES = {
                     "question": "Quanto o erro do modelo piora quando os valores de X são embaralhados?"},
 }
 
+TOP_K = [3, 5, 10]
+
 CONTEXT_DESCRIPTIONS = {
     "casa": "1 se o jogo é em casa, 0 se é fora (conhecido antes do jogo)",
 }
@@ -40,9 +47,15 @@ def descriptions():
     return {**names, **CONTEXT_DESCRIPTIONS}
 
 
+def pick(value, options, default):
+    return value if value in options else default
+
+
 def create_blueprint(df):
     bp = Blueprint("projeto3", __name__, url_prefix="/projeto3")
     games = df.groupby("time").size()
+    others = sorted(set(games.index) - set(GROUP_TEAMS))
+    teams = [*GROUP_TEAMS, LEAGUE, *others]
 
     @bp.route("/")
     def inicio():
@@ -51,6 +64,26 @@ def create_blueprint(df):
             main=GROUP_TEAMS, targets=TARGETS, candidates=CANDIDATES, context=CONTEXT,
             descriptions=descriptions(), techniques=TECHNIQUES, families=FAMILIES,
             teams=len(games), min_games=games.min(), max_games=games.max(),
+        )
+
+    @bp.route("/metodo/<technique>")
+    def metodo(technique):
+        if technique not in TECHNIQUES:
+            abort(404)
+        team = pick(request.args.get("time"), teams, GROUP_TEAMS[0])
+        target = pick(request.args.get("alvo"), TARGETS, TARGETS[0])
+        k = pick(request.args.get("k", type=int), TOP_K, TOP_K[1])
+        table = ranking(technique, team, target)
+        chart = ranking_bars(table, technique, k).to_html(
+            full_html=False, include_plotlyjs="cdn"
+        )
+        return render_template(
+            "projeto3/metodo.html",
+            technique=technique, spec=TECHNIQUES[technique], techniques=TECHNIQUES,
+            families=FAMILIES, teams=teams, team=team, targets=TARGETS, target=target,
+            top_k=TOP_K, k=k, table=table, best=top(table, k), chart=chart,
+            criteria={key: criterion(key) for key in TECHNIQUES},
+            data=summary(team, target), descriptions=descriptions(), number=number,
         )
 
     return bp
