@@ -3,6 +3,7 @@ from analysis.selection.diagnostics import VIF_EXACT, VIF_LIMIT, vif_values
 from analysis.selection.ranking import make_ranking
 
 NAME = "VIF"
+RULE = f"VIF ≤ {VIF_LIMIT}"
 CRITERION = "Menor VIF: a média recente que menos pode ser adivinhada pelas outras"
 
 
@@ -17,4 +18,4 @@ def describe(vif):
 
 def rank(X, y):
     vif = vif_values(X)
-    return make_ranking(vif, vif.map(describe), ascending=True)
+    return make_ranking(vif, vif.map(describe), vif <= VIF_LIMIT, ascending=True)

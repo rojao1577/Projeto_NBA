@@ -11,6 +11,7 @@ from analysis.formatting import number
 from analysis.selection.ranking import make_ranking
 
 NAME = "LASSO"
+RULE = "coeficiente diferente de zero na multa escolhida"
 CRITERION = (
     "Entra primeiro: a média recente que o LASSO aceita mesmo com a multa mais alta"
 )
@@ -51,4 +52,4 @@ def rank(X, y):
     criteria = pd.Series(
         [describe(entry[c], coef[c], chosen) for c in X.columns], index=X.columns
     )
-    return make_ranking(entry, criteria)
+    return make_ranking(entry, criteria, coef != 0)

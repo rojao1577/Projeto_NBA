@@ -14,6 +14,7 @@ FOLDS = 5
 MIN_FOLDS = 4
 REPEATS = 5
 TREES = 100
+RULE = f"erro piora em pelo menos {MIN_FOLDS} de {FOLDS} períodos"
 
 
 def importances(X, y):
@@ -50,4 +51,4 @@ def rank(X, y):
     criteria = pd.Series(
         [describe(drops[c], folds[c], y.name) for c in X.columns], index=X.columns
     )
-    return make_ranking(drops, criteria)
+    return make_ranking(drops, criteria, (drops > 0) & (folds >= MIN_FOLDS))

@@ -36,3 +36,7 @@ def ranking(technique, team, target):
 
 def criterion(technique):
     return MODULES[technique].CRITERION
+
+
+def rule(technique):
+    return MODULES[technique].RULE

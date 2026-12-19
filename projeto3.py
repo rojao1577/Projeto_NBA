@@ -2,8 +2,9 @@ from flask import Blueprint, abort, render_template, request
 
 from analysis.dictionary import COLUMNS
 from analysis.formatting import number
+from analysis.selection.commentary import commentary
 from analysis.selection.dataset import summary
-from analysis.selection.methods import criterion, ranking
+from analysis.selection.methods import criterion, ranking, rule
 from analysis.selection.ranking import top
 from analysis.selection_charts import ranking_bars
 from config import CANDIDATES, CONTEXT, GROUP_TEAMS, LEAGUE, TARGETS
@@ -84,6 +85,7 @@ def create_blueprint(df):
             top_k=TOP_K, k=k, table=table, best=top(table, k), chart=chart,
             criteria={key: criterion(key) for key in TECHNIQUES},
             data=summary(team, target), descriptions=descriptions(), number=number,
+            reading=commentary(technique, team, target, k), rule=rule(technique),
         )
 
     return bp

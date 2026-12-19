@@ -7,6 +7,7 @@ from analysis.selection.ranking import make_ranking
 from config import CONTEXT, RANDOM_STATE
 
 NAME = "Mutual Information"
+RULE = "MI acima do ruído (y embaralhado)"
 CRITERION = "Maior MI: a média recente que mais reduz a incerteza sobre o alvo, em linha reta ou não"
 SHUFFLES = 10
 NOISE_QUANTILE = 0.95
@@ -35,4 +36,4 @@ def describe(mi, noise):
 def rank(X, y):
     mi = mutual_info(X, y)
     noise = noise_level(X, y)
-    return make_ranking(mi, mi.map(lambda value: describe(value, noise)))
+    return make_ranking(mi, mi.map(lambda value: describe(value, noise)), mi > noise)

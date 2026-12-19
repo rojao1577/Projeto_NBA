@@ -5,6 +5,7 @@ from analysis.selection.diagnostics import ALPHA, VIF_EXACT, vif_values
 from analysis.selection.ranking import make_ranking
 
 NAME = "p-value"
+RULE = "p < 0,05"
 CRITERION = (
     "Menor p: a média recente cujo efeito, descontadas as outras, menos parece acaso"
 )
@@ -31,4 +32,4 @@ def rank(X, y):
     p = model.pvalues.drop("const").reindex(X.columns).fillna(1)
     criteria = p.map(describe)
     criteria[removed] = "Removida: é soma exata de outras variáveis (VIF infinito)"
-    return make_ranking(p, criteria, ascending=True)
+    return make_ranking(p, criteria, p < ALPHA, ascending=True)

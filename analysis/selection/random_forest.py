@@ -7,6 +7,7 @@ from analysis.selection.ranking import make_ranking
 from config import RANDOM_STATE
 
 NAME = "Random Forest"
+RULE = "importância acima das sondas de ruído"
 CRITERION = "Maior importância: a média recente que a floresta mais usa para separar jogos de alvo alto e baixo"
 TREES = 300
 MIN_LEAF = 0.05
@@ -35,4 +36,6 @@ def describe(importance, noise):
 
 def rank(X, y):
     values, noise = importances(X, y)
-    return make_ranking(values, values.map(lambda value: describe(value, noise)))
+    return make_ranking(
+        values, values.map(lambda value: describe(value, noise)), values > noise
+    )

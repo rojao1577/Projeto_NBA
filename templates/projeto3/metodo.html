@@ -62,7 +62,7 @@
     {% endfor %}
   </ol>
   <div class="chart">{{ chart | safe }}</div>
-  <p class="table-note">Azul: as {{ k }} primeiras. Passe o mouse numa barra para ver o critério dela.</p>
+  <p class="table-note">Azul: as {{ k }} primeiras. Régua desta técnica: {{ rule }}. Passe o mouse numa barra para ver o critério dela.</p>
 </section>
 
 <section class="card">
@@ -70,13 +70,14 @@
   <h2>As {{ table | length }} variáveis em ordem</h2>
   <div class="table-wrap">
     <table>
-      <thead><tr><th class="num">Posição</th><th>Variável</th><th class="num">Score</th><th>Por que está nesta posição</th></tr></thead>
+      <thead><tr><th class="num">Posição</th><th>Variável</th><th class="num">Score</th><th>Passa na régua?</th><th>Por que está nesta posição</th></tr></thead>
       <tbody>
         {% for row in table.itertuples() %}
         <tr {% if row.posicao <= k %}class="top-row"{% endif %}>
           <td class="num">{{ row.posicao }}º</td>
           <td><code>{{ row.variavel }}</code><span class="cell-note">{{ meaning(row.variavel) }}</span></td>
           <td class="num">{% if technique == "vif" and row.score > 1e6 %}∞{% else %}{{ number(row.score, 3) }}{% endif %}</td>
+          <td>{% if row.passa %}<strong>sim</strong>{% else %}<span class="muted">não</span>{% endif %}</td>
           <td>{{ row.criterio }}</td>
         </tr>
         {% endfor %}
@@ -106,16 +107,15 @@
 
 <section class="card interpretation">
   <span class="card-label">(b) Leitura</span>
-  <h2>O que as {{ k }} primeiras dizem</h2>
+  <h2>O que o ranking diz e o que ele não diz</h2>
   <ul>
-    {% for row in table.head(k).itertuples() %}
-    <li><code>{{ row.variavel }}</code>: {{ row.criterio }}.</li>
+    {% for line in reading %}
+    <li>{{ line }}</li>
     {% endfor %}
   </ul>
   <p>
-    Estar no topo não basta: o critério de cada linha diz se a variável passa da régua da técnica
-    (α, VIF, ruído ou períodos) ou se ficou à frente das outras só por pouco.
-    Com {{ number(data.linhas / data.variaveis, 1) }} jogos por variável, o ranking de um time sozinho é instável;
+    Estar no topo não basta: a coluna "Passa na régua" separa a variável útil daquela que só ficou à frente
+    das outras por pouco. Com {{ number(data.linhas / data.variaveis, 1) }} jogos por variável, o ranking de um time sozinho é instável;
     {% if team == "Liga" %}aqui, com os 30 times juntos, a amostra é bem maior.{% else %}a opção Liga, com os 30 times juntos, serve de comparação.{% endif %}
   </p>
 </section>
