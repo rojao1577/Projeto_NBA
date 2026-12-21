@@ -28,7 +28,7 @@ def describe(p):
 
 def rank(X, y):
     kept, removed = drop_exact(X)
-    model = sm.OLS(y, sm.add_constant(kept)).fit()
+    model = sm.OLS(y, sm.add_constant(kept, has_constant="add")).fit()
     p = model.pvalues.drop("const").reindex(X.columns).fillna(1)
     criteria = p.map(describe)
     criteria[removed] = "Removida: é soma exata de outras variáveis (VIF infinito)"
