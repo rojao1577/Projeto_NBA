@@ -5,6 +5,7 @@ Sistema web em Flask com a análise de uma base de jogos da temporada regular 20
 
 - **Projeto 1:** análise exploratória e de qualidade dos dados.
 - **Projeto 2:** descoberta de padrões com 5 algoritmos de clustering (em `/projeto2/`).
+- **Projeto 3:** seleção de variáveis para prever o próximo jogo, com 8 técnicas e um ranking híbrido (em `/projeto3/`).
 
 Laboratório de Ciência de Dados · UFAPE 2026.2 · Prof. Ryan Azevedo
 
@@ -68,6 +69,19 @@ algoritmos de clustering são calculados uma vez quando o site inicia.
 
 Nas páginas com seletores, escolha o time, o recorte, o K (ou o eps) e/ou a variável e clique em “Ver”.
 
+### Projeto 3
+
+| Endereço | Conteúdo | Item do enunciado |
+|---|---|---|
+| `/projeto3/` | O problema (prever o próximo jogo), alvos, candidatas e as técnicas | Contextualização |
+| `/projeto3/metodo/<tecnica>` | Ranking de uma técnica: top 3/5/10, gráfico, régua, tabela de critérios e leitura (`pearson`, `spearman`, `pvalue`, `vif`, `mutual_info`, `random_forest`, `lasso`, `permutation`) | Implemente; top 3/5/10; tabela de critérios |
+| `/projeto3/hibrido` | Ranking híbrido com as técnicas escolhidas, mapa de posições e estabilidade por bootstrap | Ranking híbrido |
+| `/projeto3/problemas` | Os 12 itens do “Sempre verifique” e o tratamento das variáveis redundantes, inadequadas e problemáticas (antes → depois) | Variáveis problemáticas; Sempre verifique |
+| `/projeto3/relatorio` | Critérios matemáticos, resultados de CLE, NYK e Liga, seleção × PCA, limitações e conclusões | Relatório técnico |
+
+Em todas, o usuário escolhe o time (os 30 ou a “Liga”, com os 30 juntos), o alvo e, quando cabe, o top k e o conjunto
+de variáveis (tratadas ou todas).
+
 ## Base de dados
 
 `data/stats_times_regular_final.csv`: **2238 linhas × 28 colunas**, cada linha é um time em um jogo (30 times,
@@ -83,6 +97,7 @@ faltas (PF) e cestas de 3 convertidas (FG3M).
 projeto-nba/
 ├── app.py              # cria o site e as rotas do Projeto 1 (as rotas só chamam funções de analysis/)
 ├── projeto2.py         # rotas do Projeto 2 (Blueprint em /projeto2)
+├── projeto3.py         # rotas do Projeto 3 (Blueprint em /projeto3)
 ├── config.py           # caminhos, times principais e variáveis analisadas
 ├── analysis/
 │   ├── loader.py       # leitura do CSV
@@ -97,10 +112,15 @@ projeto-nba/
 │   ├── features.py     # matrizes de partidas e de times e padronização (z-score)
 │   ├── clustering.py   # os 5 algoritmos, métricas, nomes dos clusters e recomendação
 │   ├── cluster_charts.py  # gráficos do Projeto 2
-│   └── league.py       # Parte 3: semelhança entre times, médias mensais e perfis
-├── templates/          # páginas HTML (Jinja2); as do Projeto 2 ficam em templates/projeto2/
+│   ├── league.py       # Parte 3: semelhança entre times, médias mensais e perfis
+│   ├── selection_charts.py  # gráficos do Projeto 3
+│   └── selection/      # Projeto 3: um módulo por técnica (pearson.py, spearman.py, pvalue.py, vif.py,
+│                       # mutual_info.py, random_forest.py, lasso.py, permutation.py), dataset.py (X e y),
+│                       # diagnostics.py (checklist), problems.py (tratamento), hybrid.py, report.py e
+│                       # precompute.py (gera os resultados guardados em data/)
+├── templates/          # páginas HTML (Jinja2); as dos Projetos 2 e 3 ficam em templates/projeto2/ e templates/projeto3/
 ├── static/style.css
-├── data/               # base original
+├── data/               # base original e resultados guardados do Projeto 3
 ├── requirements.txt
 ├── .python-version     # versão do Python usada na hospedagem
 └── render.yaml         # configuração da hospedagem no Render
@@ -136,6 +156,29 @@ projeto-nba/
   com os outros algoritmos (Adjusted Rand Index).
 - **Resultado principal:** todos os silhouettes ficam abaixo de 0,25, faixa sem estrutura forte de grupos; os
   clusters são lidos como perfis (mais ofensivo, mais faltas etc.), não como tipos bem separados.
+
+### Projeto 3
+
+- **Problema:** prever o valor do alvo no **próximo jogo**. X = média de cada estatística nos 5 jogos anteriores do
+  próprio time (`shift(1)`: o jogo previsto nunca entra) + mando de campo. Usar as estatísticas do próprio jogo seria
+  vazamento de dados (pontos = 2 × arremessos convertidos + cestas de 3 + lances livres).
+- **8 técnicas**, cada uma num módulo independente com a mesma saída (`variavel`, `score`, `posicao`, `criterio`,
+  `passa`): Pearson, Spearman, p-value (OLS), VIF, Informação Mútua, Random Forest, LASSO e Permutation Importance.
+  Cada técnica tem uma **régua** própria (valor crítico de r, p < 0,05, VIF ≤ 10, ruído, sondas aleatórias, coeficiente
+  ≠ 0, piora em 4 de 5 períodos), que separa a variável útil da que só ficou à frente das outras.
+- **Tratamento antes da seleção:** saem as variáveis quase constantes e, uma por vez, a de maior VIF, até todas ficarem
+  com VIF ≤ 10; a média do próprio alvo nunca sai. As páginas usam as variáveis tratadas por padrão; “todas” fica para
+  comparação.
+- **Ranking híbrido:** posição média nas técnicas escolhidas (desempate: presença no top k), com estabilidade medida em
+  20 amostras bootstrap: nas variáveis tratadas entram 7 técnicas (a Permutation fica fora pelo custo); em “todas”, só
+  Pearson, Spearman, p-value e VIF.
+- **Times e Liga:** qualquer um dos 30 times ou a Liga (os 30 juntos, com as médias calculadas dentro de cada time).
+- **Resultados guardados:** o servidor gratuito é lento demais para calcular a Permutation Importance na hora (passava de
+  120 s). Por isso os rankings das 8 técnicas, o tratamento e os sorteios do bootstrap de todos os times e alvos ficam em
+  `data/rankings_projeto3.csv.gz`, `data/tratamento_projeto3.json.gz` e `data/bootstrap_projeto3.npz`, gerados por
+  `python -m analysis.selection.precompute` (cerca de 20 minutos num PC de 12 núcleos). O resultado é idêntico ao calculado na hora
+  (`random_state` fixo); se a base ou uma técnica mudar, é preciso rodar o comando de novo. Sem os arquivos, o site
+  calcula tudo na hora.
 
 ## Hospedagem
 

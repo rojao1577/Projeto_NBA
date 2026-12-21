@@ -1,3 +1,5 @@
+import gzip
+import json
 from functools import lru_cache
 
 import pandas as pd
@@ -6,6 +8,7 @@ from analysis.formatting import number
 from analysis.selection import pvalue
 from analysis.selection.dataset import build, feature_name
 from analysis.selection.diagnostics import LOW_CV, VIF_EXACT, VIF_LIMIT, vif_values
+from config import TREATMENT_JSON
 
 REDUNDANT = "Redundante"
 INADEQUATE = "Inadequada"
@@ -67,8 +70,7 @@ def measures(X, y):
     }
 
 
-@lru_cache(maxsize=64)
-def _treat(team, target):
+def compute_treatment(team, target):
     X, y = build(team, target)
     keep = feature_name(target)
     reasons = find_reasons(X, keep)
@@ -90,6 +92,34 @@ def _treat(team, target):
     return pd.DataFrame(rows), measures(X, y), measures(treated, y)
 
 
+def store_key(team, target):
+    return f"{team}|{target}"
+
+
+def to_record(table, before, after):
+    return {"tabela": table.to_dict("records"), "antes": before, "depois": after}
+
+
+@lru_cache(maxsize=1)
+def _stored():
+    if not TREATMENT_JSON.exists():
+        return {}
+    with gzip.open(TREATMENT_JSON, "rt", encoding="utf-8") as file:
+        return json.load(file)
+
+
+@lru_cache(maxsize=64)
+def _treat(team, target):
+    record = _stored().get(store_key(team, target))
+    if record is None:
+        return compute_treatment(team, target)
+    return pd.DataFrame(record["tabela"]), record["antes"], record["depois"]
+
+
 def treat(team, target):
     table, before, after = _treat(team, target)
     return table.copy(), dict(before), dict(after)
+
+
+def kept_columns(table):
+    return table.loc[table["situacao"] == KEPT, "variavel"].tolist()

@@ -9,11 +9,12 @@
 {% block content %}
 <nav class="algo-tabs" aria-label="Técnicas">
   {% for key, item in techniques.items() %}
-  <a href="{{ url_for('projeto3.metodo', technique=key, time=team, alvo=target, k=k) }}"
+  <a href="{{ url_for('projeto3.metodo', technique=key, time=team, alvo=target, k=k, conjunto=variables) }}"
      {% if key == technique %}aria-current="page"{% endif %}>{{ item.name }}</a>
   {% endfor %}
-  <a href="{{ url_for('projeto3.hibrido', time=team, alvo=target, k=k) }}">Ranking híbrido</a>
+  <a href="{{ url_for('projeto3.hibrido', time=team, alvo=target, k=k, conjunto=variables) }}">Ranking híbrido</a>
   <a href="{{ url_for('projeto3.problemas', time=team, alvo=target) }}">Problemas</a>
+  <a href="{{ url_for('projeto3.relatorio', alvo=target) }}">Relatório</a>
 </nav>
 
 <h1>{{ spec.name }}</h1>
@@ -45,13 +46,29 @@
         {% endfor %}
       </select>
     </label>
+    <label>Variáveis
+      <select name="conjunto">
+        {% for key, label in variable_sets.items() %}
+        <option value="{{ key }}" {% if key == variables %}selected{% endif %}>{{ label }}</option>
+        {% endfor %}
+      </select>
+    </label>
     <button type="submit">Ver</button>
   </form>
+  <p class="table-note">
+    {% if variables == "tratadas" %}
+    Usando as {{ data.variaveis }} variáveis que sobraram do <a href="{{ url_for('projeto3.problemas', time=team, alvo=target) }}">tratamento</a>
+    (sem as redundantes e as inadequadas): esta é a seleção definitiva. Escolha "Todas as candidatas" para comparar com o conjunto original.
+    {% else %}
+    Usando as {{ data.variaveis }} candidatas originais, sem tratamento: variáveis repetidas (como pontos e a soma das suas parcelas)
+    disputam o mesmo lugar. Serve só de comparação; a seleção definitiva usa as tratadas.
+    {% endif %}
+  </p>
 </section>
 
 <section class="card">
   <span class="card-label">(a) Resultados</span>
-  <h2>Top {{ k }} · {{ team }} · alvo {{ target }}</h2>
+  <h2>Top {{ k }} · {{ team }} · alvo {{ target }} · variáveis {{ variables }}</h2>
   <div class="stats">
     <div class="stat"><span class="stat-value">{{ data.linhas }}</span><span class="stat-label">jogos usados de {{ data.jogos }}</span></div>
     <div class="stat"><span class="stat-value">{{ data.perdidos }}</span><span class="stat-label">jogos sem {{ data.janela }} anteriores (saem)</span></div>
@@ -97,7 +114,7 @@
       <tbody>
         {% for key, item in techniques.items() %}
         <tr {% if key == technique %}class="top-row"{% endif %}>
-          <td><a href="{{ url_for('projeto3.metodo', technique=key, time=team, alvo=target, k=k) }}">{{ item.name }}</a></td>
+          <td><a href="{{ url_for('projeto3.metodo', technique=key, time=team, alvo=target, k=k, conjunto=variables) }}">{{ item.name }}</a></td>
           <td>{{ families[item.family] }}</td>
           <td>{{ criteria[key] }}</td>
         </tr>

@@ -6,12 +6,14 @@ from analysis.formatting import number
 from analysis.selection.commentary import commentary
 from analysis.selection.dataset import summary
 from analysis.selection.diagnostics import diagnose
-from analysis.selection.hybrid import DEFAULT, FAST, hybrid, stability
-from analysis.selection.methods import MODULES, criterion, ranking, rule
+from analysis.selection.hybrid import BOOTSTRAP, DEFAULT, SAMPLES, hybrid, stability
+from analysis.selection.methods import MODULES, TREATED, VARIABLE_SETS, criterion, ranking, rule
+from analysis.selection.pearson import critical_r
 from analysis.selection.problems import KEPT, treat
+from analysis.selection.report import FOCUS, K, across_targets, best, first_places, pca_summary, shared, sizes, strong_count
 from analysis.selection.ranking import top
 from analysis.selection_charts import position_heatmap, ranking_bars
-from config import CANDIDATES, CONTEXT, GROUP_TEAMS, LEAGUE, TARGETS
+from config import CANDIDATES, CONTEXT, GROUP_TEAMS, LEAGUE, TARGETS, WINDOW
 
 FAMILIES = {
     "estatistico": "Métodos estatísticos",
@@ -80,7 +82,10 @@ def create_blueprint(df):
         team = pick(request.args.get("time"), teams, GROUP_TEAMS[0])
         target = pick(request.args.get("alvo"), TARGETS, TARGETS[0])
         k = pick(request.args.get("k", type=int), TOP_K, TOP_K[1])
-        table = ranking(technique, team, target)
+        variables = pick(request.args.get("conjunto"), VARIABLE_SETS, TREATED)
+        table = ranking(technique, team, target, variables)
+        data = summary(team, target)
+        data["variaveis"] = len(table)
         chart = ranking_bars(table, technique, k).to_html(
             full_html=False, include_plotlyjs="cdn"
         )
@@ -90,8 +95,9 @@ def create_blueprint(df):
             families=FAMILIES, teams=teams, team=team, targets=TARGETS, target=target,
             top_k=TOP_K, k=k, table=table, best=top(table, k), chart=chart,
             criteria={key: criterion(key) for key in TECHNIQUES},
-            data=summary(team, target), descriptions=descriptions(), number=number,
-            reading=commentary(technique, team, target, k), rule=rule(technique),
+            data=data, descriptions=descriptions(), number=number,
+            reading=commentary(technique, team, target, k, variables), rule=rule(technique),
+            variables=variables, variable_sets=VARIABLE_SETS,
         )
 
     @bp.route("/hibrido")
@@ -104,19 +110,22 @@ def create_blueprint(df):
         too_few = bool(asked) and len(chosen) < 2
         if len(chosen) < 2:
             chosen = DEFAULT
-        positions, table = hybrid(chosen, team, target, k)
-        fast, stable = stability(chosen, team, target, k)
+        variables = pick(request.args.get("conjunto"), VARIABLE_SETS, TREATED)
+        positions, table = hybrid(chosen, team, target, k, variables)
+        sampled, stable = stability(chosen, team, target, k, variables)
+        data = summary(team, target)
+        data["variaveis"] = len(table)
         chart = position_heatmap(positions, k).to_html(
             full_html=False, include_plotlyjs="cdn"
         )
         return render_template(
             "projeto3/hibrido.html",
-            techniques=TECHNIQUES, chosen=chosen, too_few=too_few, fast=fast,
+            techniques=TECHNIQUES, chosen=chosen, too_few=too_few, sampled=sampled,
             short={key: MODULES[key].NAME for key in chosen},
-            fast_all=FAST, teams=teams, team=team, targets=TARGETS, target=target,
+            sampled_all=BOOTSTRAP[variables], teams=teams, team=team, targets=TARGETS, target=target,
             top_k=TOP_K, k=k, positions=positions, table=table, stable=stable,
-            chart=chart, data=summary(team, target), descriptions=descriptions(),
-            number=number,
+            chart=chart, data=data, descriptions=descriptions(), number=number,
+            variables=variables, variable_sets=VARIABLE_SETS,
         )
 
     @bp.route("/problemas")
@@ -131,6 +140,25 @@ def create_blueprint(df):
             checks=checks, problematic=[c for c in checks if c["item"] in PROBLEMATIC],
             table=table, before=before, after=after, kept=KEPT, excluded=ML_EXCLUDED,
             data=summary(team, target), descriptions=descriptions(), number=number,
+        )
+
+    @bp.route("/relatorio")
+    def relatorio():
+        target = pick(request.args.get("alvo"), TARGETS, TARGETS[0])
+        data = sizes(target)
+        treated = {team: treat(team, target) for team in FOCUS}
+        return render_template(
+            "projeto3/relatorio.html",
+            techniques=TECHNIQUES, targets=TARGETS, target=target, focus=FOCUS, main=GROUP_TEAMS,
+            league=LEAGUE, k=K, best={team: best(team, target) for team in FOCUS},
+            firsts=first_places(target), shared=shared(target), overview=across_targets(),
+            strong={team: strong_count(team, target) for team in FOCUS},
+            pca=pca_summary(GROUP_TEAMS[0], target), data=data,
+            before={team: treated[team][1] for team in FOCUS},
+            after={team: treated[team][2] for team in FOCUS},
+            critical={team: critical_r(data[team]["linhas"]) for team in FOCUS},
+            default=[TECHNIQUES[key]["name"] for key in DEFAULT], samples=SAMPLES,
+            window=WINDOW, descriptions=descriptions(), number=number,
         )
 
     return bp

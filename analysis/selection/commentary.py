@@ -1,5 +1,5 @@
 from analysis.selection.dataset import summary
-from analysis.selection.methods import MODULES, ranking
+from analysis.selection.methods import MODULES, TREATED, ranking
 from config import LEAGUE
 
 SHOWN = 5
@@ -31,22 +31,22 @@ def top_line(table, technique, k, target):
     return f"Das {k} primeiras, só {inside} {verb} na régua; as demais {reason}."
 
 
-def league_line(table, technique, team, target):
+def league_line(table, technique, team, target, variables):
     if team == LEAGUE:
         if technique in ("pearson", "spearman"):
             games = summary(team, target)["linhas"]
             return f"Com {games} jogos, até correlações pequenas passam no teste: significativo não quer dizer forte. Um r de 0,10 explica só 1% da variação do alvo."
         return "Com os 30 times juntos a amostra é bem maior, por isso mais variáveis podem passar na régua do que num time sozinho."
-    league = ranking(technique, LEAGUE, target)
+    league = ranking(technique, LEAGUE, target, variables)
     same = table["variavel"].iloc[0] == league["variavel"].iloc[0]
     first = "o mesmo 1º lugar" if same else f"outro 1º lugar ({league['variavel'].iloc[0]})"
     return f"Na Liga, {int(league['passa'].sum())} variáveis passam e a técnica aponta {first}."
 
 
-def commentary(technique, team, target, k):
-    table = ranking(technique, team, target)
+def commentary(technique, team, target, k, variables=TREATED):
+    table = ranking(technique, team, target, variables)
     return [
         rule_line(table, technique),
         top_line(table, technique, k, target),
-        league_line(table, technique, team, target),
+        league_line(table, technique, team, target, variables),
     ]

@@ -1,0 +1,351 @@
+{% extends "base.html" %}
+
+{% block title %}Relatório técnico · Projeto 3{% endblock %}
+
+{% block head %}
+<script defer src="https://cdn.jsdelivr.net/npm/mathjax@3.2.2/es5/tex-mml-chtml.js"></script>
+{% endblock %}
+
+{% macro meaning(variable) -%}
+{{ descriptions.get(variable[6:] if variable.startswith("media_") else variable, "") }}
+{%- endmacro %}
+
+{% macro var(name) -%}
+<code title="{{ meaning(name) }}">{{ name }}</code>
+{%- endmacro %}
+
+{% block content %}
+{% set cle, nyk = main[0], main[1] %}
+<nav class="algo-tabs" aria-label="Técnicas">
+  {% for key, item in techniques.items() %}
+  <a href="{{ url_for('projeto3.metodo', technique=key, alvo=target) }}">{{ item.name }}</a>
+  {% endfor %}
+  <a href="{{ url_for('projeto3.hibrido', alvo=target) }}">Ranking híbrido</a>
+  <a href="{{ url_for('projeto3.problemas', alvo=target) }}">Problemas</a>
+  <a href="{{ url_for('projeto3.relatorio', alvo=target) }}" aria-current="page">Relatório</a>
+</nav>
+
+<h1>Relatório técnico e justificativa</h1>
+<p class="lead">
+  O que foi feito, com quais critérios matemáticos, o que os resultados mostram e onde eles param de valer.
+  Os números desta página comparam {{ cle }}, {{ nyk }} e a Liga (os 30 times juntos) para o alvo escolhido.
+</p>
+
+<section class="card">
+  <form class="filters" method="get" action="{{ url_for('projeto3.relatorio') }}">
+    <label>Alvo (Y)
+      <select name="alvo">
+        {% for name in targets %}
+        <option value="{{ name }}" {% if name == target %}selected{% endif %}>{{ name }}</option>
+        {% endfor %}
+      </select>
+    </label>
+    <button type="submit">Ver</button>
+  </form>
+</section>
+
+<section class="card">
+  <span class="card-label">1. Desenho do estudo</span>
+  <h2>Do jogo cru à seleção definitiva</h2>
+  <ol>
+    <li>
+      <strong>Pergunta:</strong> quais informações, conhecidas <em>antes</em> do jogo, ajudam a prever o
+      <code>{{ target }}</code> do time nesse jogo?
+    </li>
+    <li>
+      <strong>X (independentes):</strong> a média de cada estatística nos {{ window }} jogos anteriores do próprio time
+      (<code>media_…</code>, com <code>shift(1)</code>: o jogo previsto nunca entra na média) e o mando de campo (<code>casa</code>).
+      Os {{ window }} primeiros jogos de cada time saem, porque ainda não têm histórico.
+    </li>
+    <li>
+      <strong>Tratamento</strong> (página <a href="{{ url_for('projeto3.problemas', alvo=target) }}">Problemas</a>): saem as
+      variáveis quase constantes e, uma por vez, as de maior VIF, até todas ficarem com VIF ≤ 10. A média do próprio alvo nunca sai.
+    </li>
+    <li><strong>8 técnicas independentes</strong>, cada uma num módulo próprio, ordenam as variáveis que sobraram e dizem quais passam na própria régua.</li>
+    <li><strong>Ranking híbrido:</strong> junta as técnicas escolhidas pela posição média; o bootstrap mede se o topo se repete em outras amostras.</li>
+  </ol>
+  <div class="table-wrap">
+    <table>
+      <thead><tr><th>Recorte</th><th class="num">Jogos usados</th><th class="num">Variáveis antes</th><th class="num">Depois do tratamento</th><th class="num">Jogos por variável</th></tr></thead>
+      <tbody>
+        {% for team in focus %}
+        <tr>
+          <td>{{ team }}</td>
+          <td class="num">{{ data[team].linhas }}</td>
+          <td class="num">{{ before[team].variaveis }}</td>
+          <td class="num">{{ after[team].variaveis }}</td>
+          <td class="num">{{ number(after[team].jogos_por_variavel, 1) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</section>
+
+<section class="card">
+  <span class="card-label">2. Critérios matemáticos</span>
+  <h2>O que cada técnica calcula e a régua de cada uma</h2>
+  <p>
+    Notação: \(x_j\) é a variável candidata \(j\), \(y\) é o alvo e \(n\) é o número de jogos. Cada técnica gera um
+    <strong>score</strong> (que ordena as variáveis: o TOP 1 é o melhor score) e uma <strong>régua</strong> (que diz se o score
+    é forte o bastante para a variável ser útil de verdade, e não só a menos fraca).
+  </p>
+
+  <h3>Correlação de Pearson</h3>
+  \[ r_j = \frac{\sum_i (x_{ij} - \bar{x}_j)(y_i - \bar{y})}{\sqrt{\sum_i (x_{ij} - \bar{x}_j)^2 \, \sum_i (y_i - \bar{y})^2}} \]
+  <p>
+    Score: \(|r_j|\), de 0 (nenhuma relação em linha reta) a 1 (linha reta perfeita). Régua: \(|r_j|\) acima do valor crítico
+    \( r_c = t / \sqrt{n - 2 + t^2} \), com \(t\) da distribuição t de Student (\(n - 2\) graus de liberdade, \(\alpha = 0{,}05\)).
+    Com {{ data[cle].linhas }} jogos, \(r_c\) = {{ number(critical[cle]) }}; na Liga, com {{ data[league].linhas }}, só {{ number(critical[league]) }}.
+  </p>
+
+  <h3>Correlação de Spearman</h3>
+  \[ \rho_j = r\big(\operatorname{posto}(x_j), \operatorname{posto}(y)\big) \]
+  <p>
+    É a correlação de Pearson calculada sobre os postos (1º, 2º, 3º…) em vez dos valores. Mede relação monotônica:
+    "quando \(x_j\) sobe, \(y\) tende a subir", mesmo que não em linha reta, e é pouco afetada por outliers. Mesma régua do Pearson.
+  </p>
+
+  <h3>Teste de significância (p-value)</h3>
+  \[ y = \beta_0 + \sum_j \beta_j x_j + \varepsilon, \qquad t_j = \frac{\hat\beta_j}{\operatorname{EP}(\hat\beta_j)}, \qquad p_j = 2\,P\big(T_{n-p-1} > |t_j|\big) \]
+  <p>
+    Uma regressão linear múltipla (OLS) com todas as candidatas ao mesmo tempo: \(p_j\) é a chance de ver um efeito
+    tão grande quanto \(\hat\beta_j\) se o efeito verdadeiro fosse zero, <em>descontadas as outras variáveis</em>.
+    Score: menor \(p\). Régua: \(p &lt; 0{,}05\).
+  </p>
+
+  <h3>VIF (Variance Inflation Factor)</h3>
+  \[ \mathrm{VIF}_j = \frac{1}{1 - R_j^2} \]
+  <p>
+    \(R_j^2\) vem da regressão de \(x_j\) sobre as outras candidatas. VIF = 1: nada de repetido; VIF = 10: 90% da variação de
+    \(x_j\) já está nas outras; VIF = ∞: \(x_j\) é combinação exata das outras (\(R_j^2 = 1\)). Score: menor VIF. Régua: VIF ≤ 10.
+    É a única técnica que <strong>não olha o alvo</strong>: mede redundância, não poder de previsão.
+  </p>
+
+  <h3>Informação Mútua</h3>
+  \[ I(x_j; y) = \sum_{x} \sum_{y} p(x, y) \log \frac{p(x, y)}{p(x)\,p(y)} \]
+  <p>
+    Quanto saber \(x_j\) reduz a incerteza sobre \(y\), com qualquer formato de relação (0 = independentes). Estimada pelo
+    método dos vizinhos mais próximos do scikit-learn. Score: maior \(I\). Régua: acima do percentil 95 da MI obtida com \(y\)
+    embaralhado 10 vezes (o nível que o puro acaso alcança).
+  </p>
+
+  <h3>Random Forest (importância MDI)</h3>
+  \[ \operatorname{Imp}(x_j) = \frac{1}{T} \sum_{\text{árvores}} \; \sum_{\text{nós que dividem por } x_j} \frac{N_{\text{nó}}}{N}\, \Delta\mathrm{EQM} \]
+  <p>
+    Uma floresta de 300 árvores; a importância é a redução média do erro quadrático que as divisões por \(x_j\) produzem,
+    ponderada pela fração de jogos que passa por cada nó. Captura relações não lineares e interações. Régua: ficar acima da
+    importância média de 5 <strong>sondas de ruído</strong> (colunas de números aleatórios colocadas junto com as candidatas).
+  </p>
+
+  <h3>LASSO</h3>
+  \[ \hat\beta = \arg\min_\beta \; \frac{1}{2n} \lVert y - X\beta \rVert_2^2 + \lambda \lVert \beta \rVert_1 \]
+  <p>
+    Regressão com multa na soma dos |coeficientes| (regularização L1): quanto maior \(\lambda\), mais coeficientes vão a
+    exatamente zero. Score: o \(\lambda\) em que a variável <strong>entra</strong> no modelo (quem resiste à multa mais alta é
+    a mais útil). Régua: coeficiente ≠ 0 no \(\lambda\) escolhido por validação cruzada em ordem do tempo
+    (<code>TimeSeriesSplit</code>, 5 blocos: o modelo nunca treina com o futuro).
+  </p>
+
+  <h3>Permutation Importance</h3>
+  \[ \mathrm{PI}_j = \mathrm{MAE}\big(\text{com } x_j \text{ embaralhada}\big) - \mathrm{MAE}\big(\text{original}\big) \]
+  <p>
+    Treina uma floresta no passado, mede o erro absoluto médio nos jogos seguintes e vê quanto ele piora quando a coluna
+    \(x_j\) é embaralhada (5 repetições). Feito em 5 períodos da temporada. Score: piora média. Régua: o erro piora em pelo
+    menos 4 dos 5 períodos.
+  </p>
+
+  <h3>Ranking híbrido e estabilidade</h3>
+  \[ \bar{P}_j = \frac{1}{m} \sum_{t=1}^{m} \operatorname{posição}_t(x_j), \qquad \operatorname{Estável}_j = \frac{1}{B} \sum_{b=1}^{B} \mathbb{1}\big[x_j \in \text{top } k \text{ no sorteio } b\big] \]
+  <p>
+    As técnicas medem em unidades diferentes (r, p, λ, erro…), por isso são combinadas pela posição, não pelo score:
+    \(\bar{P}_j\) é a posição média nas \(m\) técnicas escolhidas (desempate: quem aparece em mais tops). A estabilidade
+    refaz o híbrido em \(B\) = {{ samples }} amostras bootstrap (jogos sorteados com reposição).
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">3. (a) Resultados · alvo {{ target }}</span>
+  <h2>Top {{ k }} do ranking híbrido</h2>
+  <p>Híbrido padrão ({{ default | join(", ") }}), com as variáveis tratadas.</p>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th class="num">Posição</th>{% for team in focus %}<th>{{ team }}</th>{% endfor %}</tr>
+      </thead>
+      <tbody>
+        {% for i in range(k) %}
+        <tr>
+          <td class="num">{{ i + 1 }}º</td>
+          {% for team in focus %}
+          {% set item = best[team][i] %}
+          <td>{{ var(item.variavel) }}<span class="cell-note">posição média {{ number(item.posicao_media, 2) }} · passa em {{ item.passa }} de {{ default | length }}</span></td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+
+  <h3>1º lugar de cada técnica</h3>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Técnica</th>{% for team in focus %}<th>{{ team }}</th>{% endfor %}</tr>
+      </thead>
+      <tbody>
+        {% for row in firsts %}
+        <tr>
+          <td>{{ row.tecnica }}</td>
+          {% for team in focus %}
+          <td>{{ var(row[team]) }}<span class="cell-note">{{ row[team ~ "_passam"] }} de {{ row[team ~ "_total"] }} passam na régua</span></td>
+          {% endfor %}
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p class="table-note">Passe o mouse no nome da variável para ver o significado. O VIF fica fora da leitura de "1º lugar": ele aponta a variável menos redundante, não a que mais ajuda a prever.</p>
+</section>
+
+<section class="card">
+  <span class="card-label">3. (a) Visão geral</span>
+  <h2>Os 8 alvos de uma vez</h2>
+  <div class="table-wrap">
+    <table>
+      <thead>
+        <tr><th>Alvo</th><th>1º no {{ cle }}</th><th>1º no {{ nyk }}</th><th>1º na Liga</th><th class="num">Em comum no top {{ k }} (CLE e NYK)</th></tr>
+      </thead>
+      <tbody>
+        {% for row in overview.to_dict("records") %}
+        <tr {% if row.alvo == target %}class="top-row"{% endif %}>
+          <td><a href="{{ url_for('projeto3.relatorio', alvo=row.alvo) }}">{{ row.alvo }}</a></td>
+          <td>{{ var(row[cle]) }}</td>
+          <td>{{ var(row[nyk]) }}</td>
+          <td>{{ var(row.primeiro_liga) }}{% if row.proprio_alvo %} <span class="muted">(média do próprio alvo)</span>{% endif %}</td>
+          <td class="num">{{ row.comuns }} de {{ k }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Na Liga, o 1º lugar é a média recente do próprio alvo em {{ overview.proprio_alvo.sum() }} dos {{ overview | length }} alvos:
+    com 30 times juntos, o melhor resumo do próximo jogo é o que o time vem fazendo (quem marca muito continua marcando muito).
+    Dentro de um time só, essa variável quase nunca lidera: a diferença entre times desaparece e sobra a oscilação de jogo a jogo,
+    que é muito mais difícil de prever.
+  </p>
+</section>
+
+<section class="card interpretation">
+  <span class="card-label">4. (b) {{ cle }} × {{ nyk }}</span>
+  <h2>OBS-2: o conjunto de X muda de um time para outro</h2>
+  <ul>
+    <li>
+      Para o alvo {{ target }}, o top {{ k }} dos dois times tem {{ shared | length }} variável{% if shared | length != 1 %}is{% endif %} em comum
+      {%- if shared %} ({% for name in shared %}{{ var(name) }}{% if not loop.last %}, {% endif %}{% endfor %}){% endif %}.
+      Nos 8 alvos, o número em comum vai de {{ overview.comuns.min() }} a {{ overview.comuns.max() }} de {{ k }}.
+    </li>
+    <li>
+      Do top {{ k }} de cada recorte, passam na régua em pelo menos metade das técnicas: {{ cle }} {{ strong[cle] }},
+      {{ nyk }} {{ strong[nyk] }}, Liga {{ strong[league] }}.
+      {% if strong[cle] + strong[nyk] < strong[league] %}Num time só, o topo é feito em boa parte de variáveis "menos fracas"; na Liga, de variáveis fortes.{% endif %}
+    </li>
+    <li>
+      Parte da diferença é real (estilos de jogo diferentes: o que antecipa os pontos de um time não é o que antecipa os do outro)
+      e parte é ruído de amostra pequena. A coluna "Estável" do <a href="{{ url_for('projeto3.hibrido', alvo=target) }}">ranking híbrido</a>
+      separa as duas coisas: variável que muda de lugar a cada sorteio não deve ser levada a sério como "a variável do time".
+    </li>
+  </ul>
+</section>
+
+<section class="card">
+  <span class="card-label">5. Seleção × redução de dimensionalidade</span>
+  <h2>Por que este projeto não usa PCA para escolher variáveis</h2>
+  <p>
+    <strong>Seleção de variáveis</strong> escolhe um subconjunto das colunas originais: o modelo continua usando
+    <code>media_assistencias</code>, que qualquer pessoa entende. <strong>Redução de dimensionalidade</strong>, como o PCA,
+    cria colunas novas (componentes) que são misturas de todas as originais:
+  </p>
+  \[ \mathrm{PC}_1 = w_1 x_1 + w_2 x_2 + \dots + w_p x_p \]
+  <p>
+    Exemplo com as {{ pca.variaveis }} variáveis tratadas do {{ cle }}: a 1ª componente explica só
+    {{ number(100 * pca.primeira, 1) }}% da variação (a 2ª, {{ number(100 * pca.segunda, 1) }}%) e são precisas
+    {{ pca.para_meta }} componentes para chegar a 80%. Os maiores pesos da 1ª componente são:
+  </p>
+  <div class="table-wrap">
+    <table class="compare-table">
+      <thead><tr><th>Variável</th><th class="num">Peso na 1ª componente</th></tr></thead>
+      <tbody>
+        {% for name, weight in pca.cargas %}
+        <tr><td>{{ var(name) }}</td><td class="num">{{ number(weight, 2) }}</td></tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+  <p>
+    Ou seja: a componente não é "uma estatística", é uma receita que mistura várias, e o PCA monta essa receita sem olhar o
+    alvo (assim como o VIF). Ele serve para comprimir dados redundantes, mas não responde à pergunta do enunciado, "quais
+    variáveis usar"; por isso aparece aqui só como comparação.
+  </p>
+</section>
+
+<section class="card">
+  <span class="card-label">6. Limitações</span>
+  <h2>Até onde os resultados valem</h2>
+  <ul>
+    <li>
+      <strong>Amostra pequena por time:</strong> {{ data[cle].linhas }} jogos do {{ cle }} para {{ after[cle].variaveis }} variáveis
+      ({{ number(after[cle].jogos_por_variavel, 1) }} jogos por variável, abaixo dos 10 recomendados). Rankings de um time só mudam muito
+      com poucos jogos a mais ou a menos.
+    </li>
+    <li>
+      <strong>Sinal fraco:</strong> num time só, uma correlação precisa passar de {{ number(critical[cle]) }} para ser distinguível do acaso,
+      e as médias recentes raramente chegam lá. O jogo seguinte depende muito do adversário, de lesões e da sorte, que não estão na base.
+    </li>
+    <li>
+      <strong>Muitos testes ao mesmo tempo:</strong> com {{ after[cle].variaveis }} variáveis testadas a 5%, espera-se cerca de
+      {{ number(0.05 * after[cle].variaveis, 1) }} "significativa" só por acaso. Por isso nenhuma técnica decide sozinha e o híbrido
+      olha a concordância entre elas.
+    </li>
+    <li><strong>Significativo ≠ forte:</strong> na Liga, com {{ data[league].linhas }} jogos, até r = {{ number(critical[league]) }} passa no teste; um r de 0,10 explica só 1% da variação do alvo.</li>
+    <li>
+      <strong>Escolhas do método:</strong> a janela de {{ window }} jogos, o limite VIF ≤ 10, α = 0,05 e o top {{ k }} são convenções
+      justificadas, não verdades. A janela foi comparada com 3 e 10 jogos, sem vencedora clara.
+    </li>
+    <li>
+      <strong>Tratamento:</strong> a eliminação pelo VIF tira, de cada grupo redundante, a que mais repete as outras; outra regra
+      (por exemplo, manter as somas e tirar as parcelas) daria um conjunto diferente, igualmente válido.
+    </li>
+    <li><strong>Estabilidade parcial:</strong> a Permutation Importance não entra no bootstrap (custaria horas de cálculo); ela tem a própria checagem por períodos.</li>
+    <li><strong>Uma temporada, temporada regular:</strong> nada aqui vale automaticamente para os playoffs nem para outras temporadas.</li>
+    <li>
+      <strong>Resultados guardados:</strong> como o servidor gratuito é lento, os rankings, o tratamento e os sorteios do bootstrap foram
+      calculados uma vez e guardados; são idênticos aos calculados na hora (conferido), mas precisam ser refeitos se a base mudar.
+    </li>
+  </ul>
+</section>
+
+<section class="card interpretation">
+  <span class="card-label">7. (b) Conclusões</span>
+  <h2>O que a seleção de variáveis ensinou sobre estes dados</h2>
+  <ul>
+    <li>
+      <strong>Não existe uma técnica vencedora.</strong> Para {{ target }}, as técnicas apontam
+      {{ firsts | rejectattr("tecnica", "equalto", "VIF") | map(attribute=cle) | unique | list | length }} variáveis diferentes como 1º lugar no {{ cle }}
+      (sem contar o VIF, que não olha o alvo).
+      Cada uma responde a uma pergunta diferente; o híbrido e a régua de cada técnica são o que torna a escolha não aleatória (OBS-1).
+    </li>
+    <li>
+      <strong>Tratar antes de selecionar muda o resultado:</strong> de cada soma exata (pontos = 2 × arremessos convertidos +
+      cestas de 3 + lances livres; rebotes = ofensivos + defensivos) sai uma variável, saem também as quase constantes, e o VIF
+      máximo deixa de ser infinito ({{ before[cle].vif_maximo }} → {{ after[cle].vif_maximo }} no {{ cle }}). Sem isso, técnicas lineares dividem o efeito entre cópias da mesma informação.
+    </li>
+    <li>
+      <strong>Na Liga, a média recente do próprio alvo é a melhor candidata</strong> (1º lugar em {{ overview.proprio_alvo.sum() }} de {{ overview | length }} alvos); dentro de um time, o sinal é fraco e o topo
+      muda de time para time (OBS-2). Para um modelo de previsão, a recomendação é partir do top do híbrido com variáveis tratadas,
+      dar preferência às estáveis no bootstrap e às que passam na régua em várias técnicas, e validar o modelo em jogos futuros.
+    </li>
+  </ul>
+</section>
+{% endblock %}
