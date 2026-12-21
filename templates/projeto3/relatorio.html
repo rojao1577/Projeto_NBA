@@ -144,7 +144,8 @@
     Regressão com multa na soma dos |coeficientes| (regularização L1): quanto maior \(\lambda\), mais coeficientes vão a
     exatamente zero. Score: o \(\lambda\) em que a variável <strong>entra</strong> no modelo (quem resiste à multa mais alta é
     a mais útil). Régua: coeficiente ≠ 0 no \(\lambda\) escolhido por validação cruzada em ordem do tempo
-    (<code>TimeSeriesSplit</code>, 5 blocos: o modelo nunca treina com o futuro).
+    (<code>TimeSeriesSplit</code>, 5 blocos: o modelo nunca treina com o futuro, e a padronização de cada bloco usa só os
+    jogos de treino).
   </p>
 
   <h3>Permutation Importance</h3>
@@ -311,13 +312,16 @@
     <li><strong>Significativo ≠ forte:</strong> na Liga, com {{ data[league].linhas }} jogos, até r = {{ number(critical[league]) }} passa no teste; um r de 0,10 explica só 1% da variação do alvo.</li>
     <li>
       <strong>Escolhas do método:</strong> a janela de {{ window }} jogos, o limite VIF ≤ 10, α = 0,05 e o top {{ k }} são convenções
-      justificadas, não verdades. A janela foi comparada com 3 e 10 jogos, sem vencedora clara.
+      justificadas, não verdades. A janela foi comparada pelo maior |r| entre as candidatas e o alvo:
+      {% for team in focus %}{{ team }}: {% for row in windows[team].itertuples() %}{{ row.janela }} jogos → {{ number(row.maior_r) }}{% if not loop.last %}, {% endif %}{% endfor %}{% if not loop.last %}; {% endif %}{% endfor %}.
+      Nenhuma janela vence em todos os recortes, e ficar com a que dá o maior r nos próprios dados seria outra forma de
+      sobreajuste; por isso ficou a de {{ window }} jogos, um meio-termo entre o ruído de poucos jogos e o atraso de muitos.
     </li>
     <li>
       <strong>Tratamento:</strong> a eliminação pelo VIF tira, de cada grupo redundante, a que mais repete as outras; outra regra
       (por exemplo, manter as somas e tirar as parcelas) daria um conjunto diferente, igualmente válido.
     </li>
-    <li><strong>Estabilidade parcial:</strong> a Permutation Importance não entra no bootstrap (custaria horas de cálculo); ela tem a própria checagem por períodos.</li>
+    <li><strong>Estabilidade parcial:</strong> a Permutation Importance não entra no bootstrap (custaria horas de cálculo; ela tem a própria checagem por períodos), nem a Mutual Information (jogos repetidos no sorteio inflam o estimador por vizinhos).</li>
     <li><strong>Uma temporada, temporada regular:</strong> nada aqui vale automaticamente para os playoffs nem para outras temporadas.</li>
     <li>
       <strong>Resultados guardados:</strong> como o servidor gratuito é lento, os rankings, o tratamento e os sorteios do bootstrap foram

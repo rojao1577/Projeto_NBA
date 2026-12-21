@@ -56,7 +56,7 @@ def ranking_bars(table, technique, k):
     scores = table["score"]
     if technique == "vif":
         scores = scores.clip(upper=VIF_EXACT)
-    colors = [TOP_COLOR if p <= k else REST_COLOR for p in table["posicao"]]
+    colors = [TOP_COLOR if i < k else REST_COLOR for i in range(len(table))]
     fig = go.Figure(
         go.Bar(
             x=scores,
@@ -83,6 +83,12 @@ def ranking_bars(table, technique, k):
     return fig
 
 
+def position_text(position):
+    if position % 1:
+        return f"{number(position, 1)}º (empate)"
+    return f"{int(position)}º"
+
+
 def position_heatmap(positions, k):
     names = [MODULES[t].NAME for t in positions.columns]
     fig = go.Figure(
@@ -94,9 +100,9 @@ def position_heatmap(positions, k):
             reversescale=True,
             zmin=1,
             zmax=len(positions),
-            text=positions.values,
-            texttemplate="%{text}º",
-            hovertemplate="%{y}<br>%{x}: %{z}º lugar<extra></extra>",
+            text=positions.map(position_text).values,
+            texttemplate="%{text}",
+            hovertemplate="%{y}<br>%{x}: %{text}<extra></extra>",
             xgap=2,
             ygap=2,
             colorbar=dict(title="Posição"),

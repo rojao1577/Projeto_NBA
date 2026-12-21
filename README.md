@@ -170,7 +170,8 @@ projeto-nba/
   com VIF ≤ 10; a média do próprio alvo nunca sai. As páginas usam as variáveis tratadas por padrão; “todas” fica para
   comparação.
 - **Ranking híbrido:** posição média nas técnicas escolhidas (desempate: presença no top k), com estabilidade medida em
-  20 amostras bootstrap: nas variáveis tratadas entram 7 técnicas (a Permutation fica fora pelo custo); em “todas”, só
+  20 amostras bootstrap: nas variáveis tratadas entram 6 técnicas (a Permutation fica fora pelo custo e a Mutual Information porque jogos
+  repetidos no sorteio inflam o estimador); em “todas”, só
   Pearson, Spearman, p-value e VIF.
 - **Times e Liga:** qualquer um dos 30 times ou a Liga (os 30 juntos, com as médias calculadas dentro de cada time).
 - **Resultados guardados:** o servidor gratuito é lento demais para calcular a Permutation Importance na hora (passava de

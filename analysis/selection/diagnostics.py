@@ -10,7 +10,7 @@ from analysis.cleaning import ML_EXCLUDED
 from analysis.formatting import number
 from analysis.outliers import iqr_outliers
 from analysis.selection.dataset import build, team_games
-from config import WINDOW
+from config import LEAGUE, WINDOW
 
 VIF_LIMIT = 10
 VIF_EXACT = 1e6
@@ -161,6 +161,15 @@ def check_outliers(X, y):
     )
 
 
+def missing_note(team, lost):
+    if team == LEAGUE:
+        return (
+            f"Saem os {WINDOW} primeiros jogos de cada time ({lost} no total), "
+            f"porque ainda não têm {WINDOW} jogos anteriores."
+        )
+    return f"Os {lost} primeiros jogos saem porque ainda não têm {WINDOW} jogos anteriores."
+
+
 def check_missing(X, y, team):
     games = team_games(team)
     raw_missing = int(games.isna().sum().sum())
@@ -169,7 +178,7 @@ def check_missing(X, y, team):
         "Dados ausentes",
         ALERT if raw_missing else OK,
         f"{raw_missing} valores ausentes na base do time; {lost} jogos iniciais sem histórico suficiente",
-        f"Os {lost} primeiros jogos saem porque ainda não têm {WINDOW} jogos anteriores.",
+        missing_note(team, lost),
     )
 
 
@@ -212,8 +221,18 @@ def check_scales(X, y):
         "Variáveis com escalas diferentes",
         ALERT if ratio > SCALE_RATIO else OK,
         f"Maior desvio padrão ({spread.idxmax()}) é {number(ratio, 0)} vezes o menor ({spread.idxmin()})",
-        "LASSO, p-value e VIF usam as variáveis padronizadas (média 0, desvio 1).",
+        "O LASSO padroniza as variáveis (média 0, desvio 1) porque a multa depende da escala, e a Mutual "
+        "Information padroniza por conta própria; Pearson, Spearman, p-value, VIF e as florestas não dependem da escala.",
     )
+
+
+def scope_note(team):
+    if team == LEAGUE:
+        return (
+            "Só há uma temporada regular (os 30 times juntos): as conclusões não valem para playoffs "
+            "nem para outras temporadas."
+        )
+    return "Só há uma temporada regular de um time: as conclusões não valem para playoffs nem para outras temporadas."
 
 
 def check_selection_bias(X, y, team):
@@ -226,7 +245,7 @@ def check_selection_bias(X, y, team):
         ALERT if gap > BIAS_SHARE or home_gap > BIAS_SHARE else OK,
         f"Média do alvo nos jogos usados: {number(y.mean())} contra {number(games[target].mean())} na temporada; "
         f"jogos em casa: {number(X['casa'].mean() * 100, 0)}% contra {number(games['casa'].mean() * 100, 0)}%",
-        "Só há uma temporada regular de um time: as conclusões não valem para playoffs nem para outras temporadas.",
+        scope_note(team),
     )
 
 

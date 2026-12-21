@@ -2,12 +2,14 @@ import pandas as pd
 
 
 def make_ranking(scores, criteria, passed, ascending=False):
-    order = scores.sort_values(ascending=ascending).index
+    order = scores.sort_values(ascending=ascending, kind="stable").index
+    ordered = scores[order]
     return pd.DataFrame(
         {
             "variavel": order,
-            "score": scores[order].values,
-            "posicao": range(1, len(order) + 1),
+            "score": ordered.values,
+            "posicao": ordered.rank(ascending=ascending, method="average").values,
+            "lugar": ordered.rank(ascending=ascending, method="min").astype(int).values,
             "criterio": criteria[order].values,
             "passa": passed[order].values,
         }

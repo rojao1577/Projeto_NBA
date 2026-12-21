@@ -9,7 +9,7 @@ from config import BOOTSTRAP_NPZ, RANDOM_STATE
 DEFAULT = ["pearson", "lasso", "random_forest", "permutation"]
 FAST = ["pearson", "spearman", "pvalue", "vif"]
 BOOTSTRAP = {
-    TREATED: FAST + ["mutual_info", "random_forest", "lasso"],
+    TREATED: FAST + ["random_forest", "lasso"],
     ALL: FAST,
 }
 SAMPLES = 20
@@ -48,7 +48,7 @@ def store_key(variables, team, target):
 
 def compute_samples(X, y, techniques):
     rng = np.random.default_rng(RANDOM_STATE)
-    samples = np.zeros((len(techniques), SAMPLES, X.shape[1]), dtype=np.int8)
+    samples = np.zeros((len(techniques), SAMPLES, X.shape[1]), dtype=np.float32)
     for sample in range(SAMPLES):
         rows = np.sort(rng.integers(0, len(X), len(X)))
         Xb = X.iloc[rows].reset_index(drop=True)

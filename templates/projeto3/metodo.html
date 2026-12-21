@@ -92,8 +92,8 @@
       <thead><tr><th class="num">Posição</th><th>Variável</th><th class="num">Score</th><th>Passa na régua?</th><th>Por que está nesta posição</th></tr></thead>
       <tbody>
         {% for row in table.itertuples() %}
-        <tr {% if row.posicao <= k %}class="top-row"{% endif %}>
-          <td class="num">{{ row.posicao }}º</td>
+        <tr {% if loop.index <= k %}class="top-row"{% endif %}>
+          <td class="num">{{ row.lugar }}º{% if row.lugar != row.posicao %} <span class="cell-note">empate</span>{% endif %}</td>
           <td><code>{{ row.variavel }}</code><span class="cell-note">{{ meaning(row.variavel) }}</span></td>
           <td class="num">{% if technique == "vif" and row.score > 1e6 %}∞{% else %}{{ number(row.score, 3) }}{% endif %}</td>
           <td>{% if row.passa %}<strong>sim</strong>{% else %}<span class="muted">não</span>{% endif %}</td>

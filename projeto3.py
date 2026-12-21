@@ -4,7 +4,7 @@ from analysis.cleaning import ML_EXCLUDED
 from analysis.dictionary import COLUMNS
 from analysis.formatting import number
 from analysis.selection.commentary import commentary
-from analysis.selection.dataset import summary
+from analysis.selection.dataset import summary, window_scan
 from analysis.selection.diagnostics import diagnose
 from analysis.selection.hybrid import BOOTSTRAP, DEFAULT, SAMPLES, hybrid, stability
 from analysis.selection.methods import MODULES, TREATED, VARIABLE_SETS, criterion, ranking, rule
@@ -158,7 +158,8 @@ def create_blueprint(df):
             after={team: treated[team][2] for team in FOCUS},
             critical={team: critical_r(data[team]["linhas"]) for team in FOCUS},
             default=[TECHNIQUES[key]["name"] for key in DEFAULT], samples=SAMPLES,
-            window=WINDOW, descriptions=descriptions(), number=number,
+            window=WINDOW, windows={team: window_scan(team, target) for team in FOCUS},
+            descriptions=descriptions(), number=number,
         )
 
     return bp

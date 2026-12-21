@@ -149,17 +149,21 @@
     (o erro precisa piorar em 4 de 5 períodos da temporada). Refazê-la em 20 sorteios para cada time e alvo
     levaria horas de cálculo. A estabilidade mostrada é a do híbrido sem ela.
     {% endif %}
-    {% if chosen | reject("in", sampled_all) | reject("equalto", "permutation") | list %}
+    {% if "mutual_info" in chosen %}
+    A Mutual Information fica de fora: ela mede a informação comparando cada jogo com os vizinhos mais parecidos, e no
+    sorteio com reposição o mesmo jogo aparece repetido, vira vizinho de si mesmo a distância zero e a informação
+    sobe artificialmente (no CLE/pontos, cerca de 30 vezes). A estabilidade mostrada é a do híbrido sem ela.
+    {% endif %}
+    {% if variables != "tratadas" and chosen | select("in", ["random_forest", "lasso"]) | list %}
     Com todas as candidatas, o bootstrap usa só as quatro técnicas rápidas (Pearson, Spearman, p-value e VIF);
-    Mutual Information, Random Forest e LASSO entram no bootstrap apenas no conjunto de variáveis tratadas, que é
-    a seleção definitiva.
+    Random Forest e LASSO entram no bootstrap apenas no conjunto de variáveis tratadas, que é a seleção definitiva.
     {% endif %}
   </p>
   {% else %}
   <p class="notice">
-    Nenhuma das técnicas escolhidas entra no bootstrap deste conjunto de variáveis. A Permutation Importance nunca
-    entra (ela já testa a própria estabilidade em 5 períodos) e, com todas as candidatas, só Pearson, Spearman,
-    p-value e VIF entram. Inclua uma delas, ou use as variáveis tratadas, para ver a estabilidade.
+    Nenhuma das técnicas escolhidas entra no bootstrap deste conjunto de variáveis. A Permutation Importance e a
+    Mutual Information nunca entram e, com todas as candidatas, só Pearson, Spearman, p-value e VIF entram. Inclua
+    outra técnica, ou use as variáveis tratadas, para ver a estabilidade.
   </p>
   {% endif %}
 </section>

@@ -10,7 +10,7 @@ TREATMENT_JSON = DATA_DIR / "tratamento_projeto3.json.gz"
 BOOTSTRAP_NPZ = DATA_DIR / "bootstrap_projeto3.npz"
 
 
-GROUP_TEAMS: list[str] = ["Cleveland Cavaliers", "New York Knicks"]
+GROUP_TEAMS = ["Cleveland Cavaliers", "New York Knicks"]
 
 
 VARIABLES = [

@@ -3,7 +3,7 @@ import warnings
 import numpy as np
 import pandas as pd
 from sklearn.exceptions import ConvergenceWarning
-from sklearn.linear_model import LassoCV, lasso_path
+from sklearn.linear_model import lasso_path
 from sklearn.model_selection import TimeSeriesSplit
 from sklearn.preprocessing import StandardScaler
 
@@ -17,26 +17,45 @@ CRITERION = (
 )
 FOLDS = 5
 PENALTIES = 300
+SMALLEST = 1e-3
 MAX_ITER = 2000
 
 
-def fit(X, y):
-    Z = StandardScaler().fit_transform(X)
+def penalties(Z, y):
+    largest = np.abs(Z.T @ (y - y.mean())).max() / len(y)
+    return np.logspace(np.log10(largest), np.log10(largest * SMALLEST), PENALTIES)
+
+
+def path(X, y, alphas):
+    scaler = StandardScaler().fit(X)
     with warnings.catch_warnings():
         warnings.simplefilter("ignore", ConvergenceWarning)
-        model = LassoCV(
-            alphas=PENALTIES, cv=TimeSeriesSplit(FOLDS), max_iter=MAX_ITER
-        ).fit(Z, y)
-        _, path, _ = lasso_path(
-            Z, y - y.mean(), alphas=model.alphas_, max_iter=MAX_ITER
+        _, coefs, _ = lasso_path(
+            scaler.transform(X), y - y.mean(), alphas=alphas, max_iter=MAX_ITER
         )
-        active = path != 0
-        entry = np.where(active.any(axis=1), model.alphas_[active.argmax(axis=1)], 0)
-        return (
-            pd.Series(entry, index=X.columns),
-            pd.Series(model.coef_, index=X.columns),
-            model.alpha_,
-        )
+    return scaler, coefs
+
+
+def validation_error(X, y, alphas):
+    errors = []
+    for train, test in TimeSeriesSplit(FOLDS).split(X):
+        scaler, coefs = path(X.iloc[train], y.iloc[train], alphas)
+        predicted = scaler.transform(X.iloc[test]) @ coefs + y.iloc[train].mean()
+        errors.append(((predicted - y.iloc[test].values[:, None]) ** 2).mean(axis=0))
+    return np.mean(errors, axis=0)
+
+
+def fit(X, y):
+    alphas = penalties(StandardScaler().fit_transform(X), y.values)
+    chosen = validation_error(X, y, alphas).argmin()
+    _, coefs = path(X, y, alphas)
+    active = coefs != 0
+    entry = np.where(active.any(axis=1), alphas[active.argmax(axis=1)], 0)
+    return (
+        pd.Series(entry, index=X.columns),
+        pd.Series(coefs[:, chosen], index=X.columns),
+        alphas[chosen],
+    )
 
 
 def describe(entry, coef, chosen):
